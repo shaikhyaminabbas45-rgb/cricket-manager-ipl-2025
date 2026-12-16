@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101827">
+  <title>Cricket Manager — Franchise Dynasty</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="side-brand" href="#" onclick="showScreen('home');return false"><span class="brand-mark">CM</span><span>CRICKET<br><b>MANAGER</b><small>FRANCHISE DYNASTY</small></span></a>
+      <div class="side-caption">CAREER</div>
+      <button class="side-link" data-screen="home" onclick="showScreen('home')"><span>⌂</span> Overview</button>
+      <button class="side-link" data-screen="auction" onclick="showScreen('auction')"><span>⚖</span> Mega Auction</button>
+      <button class="side-link" data-screen="squad" onclick="showScreen('squad')"><span>▤</span> Squad</button>
+      <button class="side-link" data-screen="franchises" onclick="showScreen('franchises')"><span>♜</span> All Teams</button>
+      <button class="side-link" data-screen="lineup" onclick="showScreen('lineup')"><span>☷</span> Playing XI</button>
+      <button class="side-link" data-screen="match" onclick="showScreen('match')"><span>◉</span> Match Centre</button>
+      <button class="side-link" data-screen="tournament" onclick="showScreen('tournament')"><span>▦</span> Tournament</button>
+      <button class="side-link" data-screen="players" onclick="showScreen(&quot;players&quot;)"><span>♙</span> Player Centre</button>
+      <div class="side-caption side-caption-spaced">MULTIPLAYER</div>
+      <button class="side-link" data-screen="friends" onclick="showScreen('friends')"><span>♧</span> Friends Room</button>
+      <div class="side-note"><b>MANAGER'S DESK</b><p>Build your squad. Make the calls. Chase the title.</p></div>
+    </aside>
+    <div class="main-column">
+    <header class="topbar">
+      <a class="brand" href="#" onclick="showScreen('home');return false"><span class="brand-mark">CM</span><span>CRICKET<span class="gold"> MANAGER</span><small>FRANCHISE DYNASTY</small></span></a>
+      <div class="top-actions"><span id="save-status" class="save-status">● Local save ready</span><button class="ghost small" onclick="saveGame(true)">Save</button><button class="ghost small" onclick="openSaveManager()">Save / Load</button><button class="avatar" id="profile-btn" onclick="profile()">G</button></div>
+    </header>
+    <main id="app"></main>
+    <footer>UNOFFICIAL FAN-MADE CRICKET MANAGEMENT GAME · NOT AFFILIATED WITH BCCI OR IPL</footer>
+    </div>
+  </div>
+  <div id="toast" class="toast"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    // Browser-safe Supabase project URL and publishable key.
+    window.SUPABASE_URL = "https://jvqawvgvcasfpfyoxsid.supabase.co";
+    window.SUPABASE_ANON_KEY = "sb_publishable_-3kVpSPmZ66sCC163mw7vA_l_f0qC3T";
+  </script>
+  <script src="app.js"></script>
+</body>
+</html>
