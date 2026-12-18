@@ -195,3 +195,93 @@ button.set-modal-card{width:100%;color:var(--text);font:inherit;text-align:left;
 .auction-v51 .auction-subline{color:#b1c1b0;font-size:12px}
 @media(max-width:900px){.auction-v51 .auction-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.auction-v51 .auction-layout{grid-template-columns:1fr}}
 @media(max-width:600px){.auction-v51 .auction-heading{align-items:flex-start;flex-direction:column}.auction-v51 .auction-lot-chip{text-align:left}.auction-v51 .auction-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.auction-v51 .player-stage{min-height:460px;padding:24px 16px}.auction-v51 .auction-toolbar .form-row button{flex:1}.auction-v51 .auction-metric{padding:12px}}
+
+
+/* v5.2 mobile-first sports interface refinements */
+.player-directory-row[hidden]{display:none!important}
+.player-search-row{position:sticky;top:58px;z-index:5;background:var(--panel,#15231b);padding:8px 0}
+.auction-v51 .auction-heading{align-items:center}
+.auction-v51 .auction-toolbar{position:sticky;top:58px;z-index:8}
+.auction-v51 .player-stage{min-width:0}
+.cc-quick-deliveries{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+.cc-quick-deliveries button{min-height:40px;border:1px solid #55745e;border-radius:9px;background:#20392a;color:#f2d18b;font-weight:800;font-size:11px;letter-spacing:.4px}
+.cc-quick-deliveries button:active{transform:scale(.98);background:#31563d}
+@media(max-width:760px){
+  body{overflow-x:hidden}
+  #app{padding-left:10px!important;padding-right:10px!important}
+  .auction-v51{width:100%;max-width:100%;overflow:visible}
+  .auction-v51 .auction-heading{display:grid;grid-template-columns:1fr auto;gap:8px;margin:10px 0}
+  .auction-v51 .auction-heading>div:first-child{min-width:0}
+  .auction-v51 .auction-heading h2{font-size:25px;margin:3px 0}
+  .auction-v51 .auction-heading .eyebrow{font-size:9px;letter-spacing:1px}
+  .auction-v51 .auction-subline{font-size:11px;margin:3px 0}
+  .auction-v51 .auction-lot-chip{min-width:88px;padding:8px 10px}
+  .auction-v51 .auction-lot-chip strong{font-size:17px}
+  .auction-v51 .auction-lot-chip span{font-size:8px}
+  .auction-v51 .auction-heading>button{grid-column:1/-1;justify-self:start;padding:7px 10px;font-size:11px}
+  .auction-v51 .auction-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:9px 0}
+  .auction-v51 .auction-metric{padding:9px 8px;border-radius:10px}
+  .auction-v51 .auction-metric span{font-size:8px;letter-spacing:.6px;margin-bottom:4px}
+  .auction-v51 .auction-metric strong{font-size:14px}
+  .auction-v51 .auction-toolbar{top:52px;padding:9px;border-radius:12px}
+  .auction-v51 .auction-toolbar .form-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .auction-v51 .auction-toolbar button{min-width:0;padding:9px 5px;font-size:10px;white-space:normal;line-height:1.15}
+  .auction-v51 .auction-toolbar button:last-child{grid-column:1/-1}
+  .auction-v51 .toolbar-status{font-size:11px;margin-bottom:7px}
+  .auction-v51 .auction-layout{display:flex;flex-direction:column;gap:9px}
+  .auction-v51 .player-stage{min-height:0;padding:18px 14px;border-radius:14px}
+  .auction-v51 .player-stage:before{width:240px;height:240px;top:10px}
+  .auction-v51 .player-stage .player-avatar{width:66px;height:66px;font-size:24px;border-width:3px;margin:5px 0 8px}
+  .auction-v51 .player-stage .player-role{font-size:11px}
+  .auction-v51 .player-stage h2{font-size:27px;margin:4px 0}
+  .auction-v51 .player-stage .price{font-size:32px;margin:5px 0}
+  .auction-v51 .player-stage .small-text{font-size:10px;line-height:1.35}
+  .auction-v51 .player-stage .pill{font-size:9px;padding:4px 7px}
+  .auction-v51 .bid-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .auction-v51 .bid-actions button{min-width:0;padding:12px 8px;font-size:13px}
+  .auction-v51 .side-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .auction-v51 .side-panel>.panel{min-width:0;padding:11px;border-radius:12px}
+  .auction-v51 .side-panel>.panel:first-child{grid-column:1/-1}
+  .auction-v51 .side-panel .section-head{margin:0 0 6px}
+  .auction-v51 .side-panel h3{font-size:13px}
+  .auction-v51 .side-panel .price{font-size:24px;margin:4px 0}
+  .auction-v51 .side-panel .bid-clock{padding:7px 9px!important;margin:6px 0}
+  .auction-v51 .side-panel .bid-clock strong{font-size:18px}
+  .auction-v51 .bid-log{max-height:105px;overflow:auto}
+  .auction-v51 .side-panel .log-row{padding:6px 0;font-size:10px}
+  .auction-v51 .side-panel .small-text{font-size:9px;line-height:1.25}
+  .cc-page,.cc-live{width:100%;max-width:100%;overflow-x:hidden}
+  .cc-match-heading{gap:8px}
+  .cc-match-heading h1{font-size:clamp(22px,6vw,32px)}
+  .cc-pregrid{grid-template-columns:1fr!important}
+  .cc-live-head{position:sticky;top:48px;z-index:6;padding:8px 10px}
+  .cc-live-head h2{font-size:18px}
+  .cc-live-score strong{font-size:25px}
+  .cc-match-grid{display:flex!important;flex-direction:column;gap:8px}
+  .cc-window{padding:11px!important;border-radius:12px}
+  .cc-table{font-size:11px}
+  .cc-table th,.cc-table td{padding:5px 4px}
+  .cc-bowler-column{display:grid;grid-template-columns:1fr;gap:8px}
+  .cc-tactics{padding:10px!important}
+  .cc-batter-control{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  .cc-batter-control>b{grid-column:1/-1}
+  .cc-batter-control label{font-size:11px}
+  .cc-bottom-bar{position:sticky;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:8px;background:#101827f2;border:1px solid #34435c;border-radius:12px}
+  .cc-bottom-bar button{min-width:0;padding:10px 4px;font-size:10px}
+  .cc-result{position:sticky;bottom:70px;z-index:10}
+  .player-centre-layout{display:flex!important;flex-direction:column;gap:10px}
+  .player-directory{max-height:42vh;overflow:auto}
+}
+@media(max-width:900px) and (orientation:landscape){
+  .cc-live{max-width:100vw;padding:5px 8px}
+  .cc-live-head{display:flex;align-items:center;justify-content:space-between;padding:5px 10px}
+  .cc-live-head h2{font-size:18px;margin:2px 0}
+  .cc-match-grid{display:grid!important;grid-template-columns:minmax(0,1.15fr) minmax(270px,.85fr)!important;gap:8px}
+  .cc-bowler-column{display:flex;flex-direction:column;gap:7px}
+  .cc-batting{min-width:0}
+  .cc-commentary{max-height:95px;overflow:auto}
+  .cc-bottom-bar{position:sticky;bottom:0;grid-template-columns:repeat(6,minmax(0,1fr));padding:5px}
+  .cc-bottom-bar button{padding:7px 3px;font-size:9px}
+  .cc-window{padding:8px!important}
+  .cc-innings-strip{margin:5px 0}
+}

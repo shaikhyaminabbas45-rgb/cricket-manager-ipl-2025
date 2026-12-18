@@ -146,8 +146,8 @@ begin
     raise exception 'Choose a valid IPL franchise.';
   end if;
 
-  select * into v_room from public.cm_rooms
-  where room_code = upper(trim(p_room_code)) for update;
+  select r.* into v_room from public.cm_rooms as r
+  where r.room_code = upper(trim(p_room_code)) for update;
   if not found then raise exception 'Room code not found.'; end if;
   if v_room.status <> 'waiting' then raise exception 'This room has already started.'; end if;
   if exists (select 1 from public.cm_room_players p where p.room_id=v_room.id and p.user_id=auth.uid()) then

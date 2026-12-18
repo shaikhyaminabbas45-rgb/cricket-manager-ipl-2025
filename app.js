@@ -293,6 +293,10 @@ function showScreen(s) {
         clearTimeout(auctionIdleTimer);
         saveGame();
     }
+    if (s === 'match' && state.matchSim?.complete) {
+        state.matchSim = null;
+        state.ccModal = null;
+    }
     state.screen = s;
     render();
     saveGame();
@@ -354,6 +358,18 @@ function franchiseCentre(){
  return `<div class="section-head"><div><div class="eyebrow">IPL 2025 · FRANCHISE DIRECTORY</div><h2>All 10 Teams</h2><p class="muted">Har franchise ki complete squad, purchases, overseas count aur remaining purse dekho.</p></div><button class="ghost" onclick="showScreen('squad')">← Squad Manager</button></div><div class="franchise-modal-layout"><nav class="franchise-team-grid">${TEAMS.map(t=>{const sq=state.squads[t.id]||[];const pu=t.id===state.team?Number(state.purse||0):Math.max(0,120-sq.reduce((n,x)=>n+Number(x.cost||0),0));return `<button class="franchise-team-tile ${selected.id===t.id?'active':''}" onclick="state.rivalViewTeam='${t.id}';render()"><b>${t.name}</b><span>${sq.length}/25 players · ${money(pu)} left</span>${t.id===state.team?'<small>YOUR FRANCHISE</small>':''}</button>`}).join('')}</nav><article class="franchise-detail"><span class="eyebrow">SELECTED FRANCHISE</span><h3>${selected.name}</h3><div class="franchise-summary"><div><span class="eyebrow">PURSE LEFT</span><strong>${money(purse)}</strong></div><div><span class="eyebrow">SQUAD SIZE</span><strong>${squad.length}/25</strong></div><div><span class="eyebrow">OVERSEAS</span><strong>${squad.filter(x=>x.nation==='Overseas').length}/8</strong></div></div><div class="franchise-player-list">${squad.length?squad.map(x=>`<div class="franchise-player-row"><span><b>${esc(x.name)}</b><small>${esc(x.role||'Player')} · ${x.nation||'India'}</small></span><strong>${money(x.cost||0)}</strong></div>`).join(''):'<p class="muted">No players purchased yet.</p>'}</div><p class="small-text">${sold.length} auction purchases recorded for this franchise.</p></article></div>`;
 }
 
+function filterPlayerDirectory(value){
+ state.playerSearch=value;
+ const q=String(value||'').trim().toLowerCase(), role=state.playerRoleFilter||'All';
+ const names=[...new Set([...PLAYERS.map(p=>p.name),...Object.values(PRE_AUCTION_ROSTERS||{}).flat(),...Object.values(OFFICIAL_RETENTIONS||{}).flat()])].filter(Boolean).sort((a,b)=>a.localeCompare(b));
+ const filtered=names.filter(n=>{const p=playerProfile(n);return (!q||n.toLowerCase().includes(q))&&(role==='All'||p.role===role);});
+ const list=document.querySelector('.player-directory');
+ if(!list)return;
+ const selected=filtered.includes(state.selectedPlayer)?state.selectedPlayer:(filtered[0]||'');
+ list.innerHTML=filtered.slice(0,180).map(n=>{const x=playerProfile(n);return `<button class="player-directory-row ${n===selected?'selected':''}" data-player-search="${esc(n.toLowerCase())}" onclick="state.selectedPlayer=${JSON.stringify(n)};render()"><span><b>${esc(n)}</b><small>${x.role} · ${x.nation}</small></span><strong>${x.overall}</strong></button>`}).join('')||'<p class="muted">No matching players.</p>';
+ const count=document.getElementById('player-search-count');
+ if(count)count.textContent=`Showing ${Math.min(filtered.length,180)} of ${filtered.length} matching names.`;
+}
 function playerCentre(){
  const allNames=[...new Set([...PLAYERS.map(p=>p.name),...Object.values(PRE_AUCTION_ROSTERS||{}).flat(),...Object.values(OFFICIAL_RETENTIONS||{}).flat()])].filter(Boolean).sort((a,b)=>a.localeCompare(b));
  const query=(state.playerSearch||'').toLowerCase(), role=state.playerRoleFilter||'All';
@@ -362,7 +378,7 @@ function playerCentre(){
  const rec=(state.playerCareerStats||{})[selected]||{};const stats={matches:rec.matches||0,runs:rec.runs||0,balls:rec.balls||0,fours:rec.fours||0,sixes:rec.sixes||0,wickets:rec.wickets||0,overs:rec.ballsBowled?`${Math.floor(rec.ballsBowled/6)}.${rec.ballsBowled%6}`:0,conceded:rec.conceded||0,ballsBowled:rec.ballsBowled||0};
  const sr=stats.balls?((stats.runs/stats.balls)*100).toFixed(1):'—', econ=stats.ballsBowled?(stats.conceded/(stats.ballsBowled/6)).toFixed(2):'—';
  return `<div class="section-head"><div><div class="eyebrow">PLAYER DATABASE</div><h2>Player Centre</h2><p class="muted">Search player profiles, roles, nationality and skills.</p></div><div class="actions"><button class="secondary" onclick="showScreen('records')">🏆 Player Records & Awards</button><button class="ghost" onclick="showScreen('squad')">← Squad</button></div></div>
- <div class="player-centre-layout"><section class="panel"><div class="player-search-row"><input class="text-input" placeholder="Search player name..." value="${esc(state.playerSearch||'')}" oninput="state.playerSearch=this.value;render()"><select class="text-input" onchange="state.playerRoleFilter=this.value;render()">${['All','Batter','WK-Batter','All-rounder','Bowler'].map(x=>`<option ${role===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="player-directory">${filtered.slice(0,180).map(n=>{const x=playerProfile(n);return `<button class="player-directory-row ${n===selected?'selected':''}" onclick="state.selectedPlayer=${JSON.stringify(n)};render()"><span><b>${esc(n)}</b><small>${x.role} · ${x.nation}</small></span><strong>${x.overall}</strong></button>`}).join('')||'<p class="muted">No matching players.</p>'}</div><p class="small-text">Showing ${Math.min(filtered.length,180)} of ${filtered.length} matching names.</p></section>
+ <div class="player-centre-layout"><section class="panel"><div class="player-search-row"><input class="text-input" placeholder="Search player name..." value="${esc(state.playerSearch||'')}" oninput="filterPlayerDirectory(this.value)"><select class="text-input" onchange="state.playerRoleFilter=this.value;render()">${['All','Batter','WK-Batter','All-rounder','Bowler'].map(x=>`<option ${role===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="player-directory">${filtered.slice(0,180).map(n=>{const x=playerProfile(n);return `<button class="player-directory-row ${n===selected?'selected':''}" data-player-search="${esc(n.toLowerCase())}" onclick="state.selectedPlayer=${JSON.stringify(n)};render()"><span><b>${esc(n)}</b><small>${x.role} · ${x.nation}</small></span><strong>${x.overall}</strong></button>`}).join('')||'<p class="muted">No matching players.</p>'}</div><p class="small-text" id="player-search-count">Showing ${Math.min(filtered.length,180)} of ${filtered.length} matching names.</p></section>
  ${p?`<section class="panel player-profile-card"><div class="eyebrow">PLAYER PROFILE</div><h2>${esc(p.name)}</h2><p class="muted">${p.role} · ${p.nation} · ${p.capped?'Capped':'Uncapped'}</p><div class="player-rating"><strong>${p.overall}</strong><span>OVERALL RATING</span></div><h3>Strengths</h3><div class="skill-tags">${(p.skills||[]).map(x=>`<span>${esc(x)}</span>`).join('')}</div><h3>Career statistics · This save</h3><div class="career-stat-grid">${[['Matches',stats.matches],['Runs',stats.runs],['Strike rate',sr],['4s',stats.fours],['6s',stats.sixes],['Wickets',stats.wickets],['Overs',stats.overs],['Economy',econ]].map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join('')}</div><p class="small-text">Stats reflect matches recorded in this game save. Historical real-world career totals are not included.</p></section>`:'<section class="panel">Select a player to view profile.</section>'}</div>`;
 }
 function home() {
@@ -1495,6 +1511,14 @@ function createInnings(teamId, players, battingFirst=true) {
         bowling: [], extras:0, wides:0, noBalls:0, commentary: [], done:false
     };
 }
+function continueToNextMatch(){
+ const next=nextUserFixture();
+ state.matchSim=null;
+ state.ccModal=null;
+ if(!next){saveGame();showScreen('tournament');toast('Aapke league fixtures complete hain. Tournament screen par playoffs check karo.');return;}
+ saveGame();
+ showScreen('match');
+}
 function match() {
     const p = state.squads[state.team] || [];
     const xi = (state.xi || []).map(n => p.find(x=>x.name===n)).filter(Boolean);
@@ -1535,9 +1559,9 @@ function match() {
       <div class="cc-innings-strip"><div><small>EXTRAS</small><b>${Math.max(0,inn.runs-inn.batting.reduce((a,b)=>a+b.runs,0))}</b></div><div><small>RUN RATE</small><b>${inn.balls?(inn.runs/(inn.balls/6)).toFixed(2):'0.00'}</b></div><div><small>PARTNERSHIP</small><b>${activeBatters.slice(0,2).reduce((a,b)=>a+b.runs,0)} runs</b></div></div>
       <div class="cc-window-title cc-comment-title">COMMENTARY <span>OVER ${oversText}</span></div><div class="cc-commentary">${recent.map(x=>`<div>${x}</div>`).join('')||'<div>Match ready. Select a tactical option and play the next over.</div>'}</div></section>
       <section class="cc-bowler-column"><div class="cc-window"><div class="cc-window-title">BOWLING CARD <button onclick="ccOpen('bowling')">CHANGE</button></div><div class="cc-bowler-card"><div class="cc-bowler-avatar">${initials(bowlProfile?.name||'B')}</div><div><b>${bowlProfile?.name||'Bowler'}</b><small>${bowlProfile?.role||'Bowler'} · ${bowlProfile?.overall||75} rating</small></div><strong>${currentBowler?.wickets||0}/${currentBowler?.runs||0}</strong></div><div class="cc-bowler-card"><div class="cc-bowler-avatar">${initials(nonStriker?.name||'')}</div><div><b>${nonStriker?.name||'Next batter'}</b><small>Non-striker · ${nonStriker?.runs||0} runs</small></div><strong>${nonStriker?.balls||0} b</strong></div></div>
-      <div class="cc-window cc-tactics"><div class="cc-window-title">BATTING TACTICS</div><div class="cc-tactic-options"><button class="${sim.approach==='defensive'?'chosen':''}" onclick="setMatchApproach('defensive')">DEFEND</button><button class="${sim.approach==='balanced'?'chosen':''}" onclick="setMatchApproach('balanced')">NORMAL</button><button class="${sim.approach==='aggressive'?'chosen':''}" onclick="setMatchApproach('aggressive')">ATTACK</button></div>${sim.innings[sim.currentInnings]?.teamId!==state.team?`<div class="cc-window-title">FIELD & BOWLING</div><button class="cc-wide" onclick="ccOpen('field')">◉ SET FIELD PLACEMENT</button><button class="cc-wide" onclick="ccOpen('bowling')">⇄ CHANGE BOWLER</button><button class="cc-wide" onclick="ccOpen('delivery')">⌁ BOWLING LINE, LENGTH & ANGLE</button>`:`<div class="cc-window-title">BATTING MANAGEMENT</div><div class="cc-batter-control"><b>STRIKER: ${striker?.name||'—'}</b><label>Aggression <select onchange="setBatterAggression('striker',this.value)"><option value="defensive" ${(sim.batterAggression?.striker||'balanced')==='defensive'?'selected':''}>Defensive</option><option value="balanced" ${(sim.batterAggression?.striker||'balanced')==='balanced'?'selected':''}>Balanced</option><option value="aggressive" ${(sim.batterAggression?.striker||'balanced')==='aggressive'?'selected':''}>Aggressive</option></select></label><label>Strike plan <select onchange="setStrikePlan(this.value)"><option value="rotate" ${(sim.strikePlan||'rotate')==='rotate'?'selected':''}>Rotate strike</option><option value="keep" ${sim.strikePlan==='keep'?'selected':''}>Keep strike</option></select></label><label class="cc-check"><input type="checkbox" ${sim.linkAggression?'checked':''} onchange="setLinkAggression(this.checked)"> Link aggression (both batters)</label><b>NON-STRIKER: ${nonStriker?.name||'—'}</b><label>Aggression <select onchange="setBatterAggression('nonStriker',this.value)"><option value="defensive" ${(sim.batterAggression?.nonStriker||'balanced')==='defensive'?'selected':''}>Defensive</option><option value="balanced" ${(sim.batterAggression?.nonStriker||'balanced')==='balanced'?'selected':''}>Balanced</option><option value="aggressive" ${(sim.batterAggression?.nonStriker||'balanced')==='aggressive'?'selected':''}>Aggressive</option></select></label><p class="small-text">Wicket girne par next batter select kar sakoge.</p></div>`}</div></section></div>
+      <div class="cc-window cc-tactics"><div class="cc-window-title">BATTING TACTICS</div><div class="cc-tactic-options"><button class="${sim.approach==='defensive'?'chosen':''}" onclick="setMatchApproach('defensive')">DEFEND</button><button class="${sim.approach==='balanced'?'chosen':''}" onclick="setMatchApproach('balanced')">NORMAL</button><button class="${sim.approach==='aggressive'?'chosen':''}" onclick="setMatchApproach('aggressive')">ATTACK</button></div>${sim.innings[sim.currentInnings]?.teamId!==state.team?`<div class="cc-window-title">FIELD & BOWLING</div><button class="cc-wide" onclick="ccOpen('field')">◉ SET FIELD PLACEMENT</button><button class="cc-wide" onclick="ccOpen('bowling')">⇄ CHANGE BOWLER</button><div class="cc-window-title">QUICK DELIVERY PRESETS</div><div class="cc-quick-deliveries"><button onclick="ccQuickDelivery('yorker')">YORKER</button><button onclick="ccQuickDelivery('good')">GOOD LENGTH</button><button onclick="ccQuickDelivery('bouncer')">BOUNCER</button><button onclick="ccQuickDelivery('wide-yorker')">WIDE YORKER</button></div><button class="cc-wide" onclick="ccOpen('delivery')">⚙ CUSTOM LINE, LENGTH & ANGLE</button>`:`<div class="cc-window-title">BATTING MANAGEMENT</div><div class="cc-batter-control"><b>STRIKER: ${striker?.name||'—'}</b><label>Aggression <select onchange="setBatterAggression('${striker?.name||''}',this.value)"><option value="defensive" ${(sim.batterAggression?.[striker?.name]||sim.batterAggression?.striker||'balanced')==='defensive'?'selected':''}>Defensive</option><option value="balanced" ${(sim.batterAggression?.[striker?.name]||sim.batterAggression?.striker||'balanced')==='balanced'?'selected':''}>Balanced</option><option value="aggressive" ${(sim.batterAggression?.[striker?.name]||sim.batterAggression?.striker||'balanced')==='aggressive'?'selected':''}>Aggressive</option></select></label><label>Strike plan <select onchange="setStrikePlan(this.value)"><option value="rotate" ${(sim.strikePlan||'rotate')==='rotate'?'selected':''}>Rotate strike</option><option value="keep" ${sim.strikePlan==='keep'?'selected':''}>Keep strike</option></select></label><label class="cc-check"><input type="checkbox" ${sim.linkAggression?'checked':''} onchange="setLinkAggression(this.checked)"> Link aggression (both batters)</label><b>NON-STRIKER: ${nonStriker?.name||'—'}</b><label>Aggression <select onchange="setBatterAggression('${nonStriker?.name||''}',this.value)"><option value="defensive" ${(sim.batterAggression?.[nonStriker?.name]||sim.batterAggression?.nonStriker||'balanced')==='defensive'?'selected':''}>Defensive</option><option value="balanced" ${(sim.batterAggression?.[nonStriker?.name]||sim.batterAggression?.nonStriker||'balanced')==='balanced'?'selected':''}>Balanced</option><option value="aggressive" ${(sim.batterAggression?.[nonStriker?.name]||sim.batterAggression?.nonStriker||'balanced')==='aggressive'?'selected':''}>Aggressive</option></select></label><p class="small-text">Wicket girne par next batter select kar sakoge.</p></div>`}</div></section></div>
       <div class="cc-bottom-bar"><button onclick="ccOpen('menu')">☰ MENU</button><button onclick="ccOpen('highlights')">HIGHLIGHTS</button><button onclick="ccOpen('analysis')">PREDICTOR</button><button onclick="ccAutoPlay()">${sim.auto?'Ⅱ PAUSE AUTO':'▶ AUTO PLAY'}</button><button onclick="ccPlayBall()" ${sim.complete?'disabled':''}>NEXT BALL</button><button class="cc-blue" onclick="playMatchOver()" ${sim.complete?'disabled':''}>PLAY OVER ▶</button></div>
-      ${sim.complete?`<section class="cc-window cc-result"><div class="cc-window-title">MATCH RESULT</div><h2>${state.lastMatch?.result||'Match complete'}</h2><p>${state.lastMatch?.score||''}</p><button class="cc-green" onclick="ccShowFullScorecard()">FULL SCORECARD</button><button onclick="showScreen('tournament')">CONTINUE TO TOURNAMENT</button></section>`:''}
+      ${sim.complete?`<section class="cc-window cc-result"><div class="cc-window-title">MATCH RESULT</div><h2>${state.lastMatch?.result||'Match complete'}</h2><p>${state.lastMatch?.score||''}</p><button class="cc-green" onclick="ccShowFullScorecard()">FULL SCORECARD</button><button class="cc-green" onclick="continueToNextMatch()">${nextUserFixture()?'NEXT MATCH →':'CONTINUE TO SEASON →'}</button></section>`:''}
       ${inn.waitingForBatter?`<div class="cc-modal-shade"><div class="cc-modal"><div class="cc-modal-head">WICKET — SELECT NEXT BATTER</div><div class="cc-modal-body cc-select-list">${inn.batting.map((b,i)=>!b.out?`<button onclick="ccChooseNextBatter(${i})"><b>${b.name}</b><small>${b.runs} runs · ${b.balls} balls</small></button>`:'').join('')}</div></div></div>`:''}
       ${state.ccModal?ccModal():''}
     </div>`;
@@ -1547,7 +1571,7 @@ function ccSetCondition(key,value){
  state[key]=value;saveGame();
  const modal=state.ccModal;render();state.ccModal=modal;render();
 }
-function ccOpen(name){if(name==='conditions'&&state.matchSim){toast('Playing conditions sirf match start hone se pehle change ho sakti hain');return;}if(['field','bowling','delivery'].includes(name)&&state.matchSim?.currentInnings!==1){toast('Ye controls tab available honge jab aapki team fielding karegi');return;}state.ccModal=name;render();}
+function ccOpen(name){if(name==='conditions'&&state.matchSim){toast('Playing conditions sirf match start hone se pehle change ho sakti hain');return;}if(['field','bowling','delivery'].includes(name)&&state.matchSim?.innings?.[state.matchSim.currentInnings]?.teamId===state.team){toast('Ye controls tab available honge jab aapki team fielding karegi');return;}state.ccModal=name;render();}
 function ccClose(){state.ccModal=null;render();}
 function ccModal(){const m=state.ccModal;if(m==='conditions'&&state.matchSim){state.ccModal=null;return '';}let title=m==='menu'?'MATCH MENU':m==='field'?'FIELD PLACEMENT':m==='delivery'?'BOWLING DELIVERY PLAN':m==='conditions'?'PLAYING CONDITIONS':m==='bowling'?'CHANGE BOWLER':m==='analysis'?'MATCH PREDICTOR':m==='highlights'?'MATCH HIGHLIGHTS':m==='scorecard'?'FULL SCORECARD':'MATCH OPTIONS';let body='';
  if(m==='menu') body=`<div class="cc-menu-list"><button onclick="ccOpen('analysis')">Match Analysis</button><button onclick="ccOpen('batter')">Batsman Analysis</button><button onclick="ccOpen('bowlerstats')">Bowler Analysis</button><button onclick="ccOpen('options')">Options</button><button onclick="saveGame(true);ccClose()">Save Game</button><button onclick="ccClose()">Return to Match</button></div>`;
@@ -1591,6 +1615,17 @@ function ccFieldPreset(style){
  state.fieldStyle=style;state.fieldPositions=presets[style];render();
 }
 
+function ccQuickDelivery(preset){
+ const presets={
+  yorker:{line:'middle',length:'yorker',angle:state.deliveryPlan?.angle||'over'},
+  good:{line:'off-stump',length:'good',angle:state.deliveryPlan?.angle||'over'},
+  bouncer:{line:'middle',length:'bouncer',angle:state.deliveryPlan?.angle||'over'},
+  'wide-yorker':{line:'wide-off',length:'yorker',angle:state.deliveryPlan?.angle||'over'}
+ };
+ state.deliveryPlan=presets[preset]||presets.good;
+ if(state.matchSim)state.matchSim.deliveryPlan={...state.deliveryPlan};
+ saveGame();render();toast(`${preset.replace('-',' ').toUpperCase()} preset selected`);
+}
 function ccDeliveryBody(){const d=state.deliveryPlan||{line:'off-stump',length:'good',angle:'over'};return `<div class="cc-delivery-grid"><label>LINE<select id="cc-line"><option value="wide-off" ${d.line==='wide-off'?'selected':''}>Wide outside off</option><option value="off-stump" ${d.line==='off-stump'?'selected':''}>Off stump</option><option value="middle" ${d.line==='middle'?'selected':''}>Middle stump</option><option value="leg-stump" ${d.line==='leg-stump'?'selected':''}>Leg stump</option><option value="wide-leg" ${d.line==='wide-leg'?'selected':''}>Wide down leg</option></select></label><label>LENGTH<select id="cc-length"><option value="yorker" ${d.length==='yorker'?'selected':''}>Yorker</option><option value="full" ${d.length==='full'?'selected':''}>Full</option><option value="good" ${d.length==='good'?'selected':''}>Good length</option><option value="short" ${d.length==='short'?'selected':''}>Short</option><option value="bouncer" ${d.length==='bouncer'?'selected':''}>Bouncer</option></select></label><label>ANGLE<select id="cc-angle"><option value="over" ${d.angle==='over'?'selected':''}>Over the wicket</option><option value="around" ${d.angle==='around'?'selected':''}>Around the wicket</option></select></label></div><p class="small-text">Choose where and from which angle the bowler delivers. These choices will influence the match outcome simulation.</p>`}
 function ccSaveDelivery(){state.deliveryPlan={line:document.getElementById('cc-line').value,length:document.getElementById('cc-length').value,angle:document.getElementById('cc-angle').value};saveGame();ccClose();toast('Bowling delivery plan saved');}
 
@@ -1628,8 +1663,21 @@ function confirmToss(choice){
  saveGame();render();
 }
 function confirmOpeners(){const sim=state.matchSim;if(!sim)return;const inn=sim.innings[sim.currentInnings];const a=document.getElementById('cc-opener-striker')?.value,b=document.getElementById('cc-opener-nonstriker')?.value;if(!a||!b||a===b){toast('Do alag opening batters select karo');return;}const first=inn.batting.find(x=>x.name===a),second=inn.batting.find(x=>x.name===b);inn.batting=[first,second,...inn.batting.filter(x=>x!==first&&x!==second)];inn.strikerIndex=0;sim.tossPending=false;sim.tossStage='done';saveGame();render();}
-function setBatterAggression(which,value){const sim=state.matchSim;if(!sim)return;sim.batterAggression=sim.batterAggression||{striker:'balanced',nonStriker:'balanced'};sim.batterAggression[which]=value;if(sim.linkAggression)sim.batterAggression[which==='striker'?'nonStriker':'striker']=value;saveGame();render();}
-function setLinkAggression(on){const sim=state.matchSim;if(!sim)return;sim.linkAggression=!!on;if(on){const v=sim.batterAggression?.striker||'balanced';sim.batterAggression={striker:v,nonStriker:v};}saveGame();render();}
+function setBatterAggression(playerName,value){
+ const sim=state.matchSim;if(!sim)return;
+ sim.batterAggression=sim.batterAggression||{};
+ sim.batterAggression[playerName]=value;
+ if(sim.linkAggression){
+  const inn=sim.innings[sim.currentInnings];
+  (inn?.batting||[]).filter(b=>!b.out).forEach(b=>sim.batterAggression[b.name]=value);
+ }
+ saveGame();render();
+}
+function setLinkAggression(on){
+ const sim=state.matchSim;if(!sim)return;sim.linkAggression=!!on;
+ if(on){const inn=sim.innings[sim.currentInnings],v=sim.batterAggression?.[inn?.batting?.[inn?.strikerIndex]?.name]||'balanced';sim.batterAggression=sim.batterAggression||{};(inn?.batting||[]).filter(b=>!b.out).forEach(b=>sim.batterAggression[b.name]=v);}
+ saveGame();render();
+}
 function setStrikePlan(v){if(!state.matchSim)return;state.matchSim.strikePlan=v;saveGame();render();}
 function ccChooseNextBatter(index){const inn=state.matchSim?.innings[state.matchSim.currentInnings];if(!inn||!inn.waitingForBatter)return;const player=inn.batting[index];if(!player||player.out)return;const current=inn.batting[inn.strikerIndex];if(current&&!current.out&&current!==player){const other=inn.batting.findIndex((x,i)=>i!==index&&!x.out);if(other>=0){inn.batting[index]=current;inn.batting[inn.strikerIndex]=player;}}inn.strikerIndex=inn.batting.indexOf(player);inn.waitingForBatter=false;saveGame();render();}
 function setMatchApproach(v){if(state.matchSim){state.matchSim.approach=v;saveGame();render();}}
@@ -1732,7 +1780,7 @@ function playMatchOver(ballCount=6) {
         const batSkill=cricketSkill(batterProfile,'bat'), bowlSkill=cricketSkill(bowler,'bowl');
         const skillDiff=Math.max(-18,Math.min(18,batSkill-bowlSkill));
         const delivery=sim.deliveryPlan||state.deliveryPlan||{line:'off-stump',length:'good',angle:'over'};
-        const individual=(inn.strikerIndex===0?'striker':'nonStriker');const personal=sim.batterAggression?.[individual]||'balanced';const approach=personal!=='balanced'?personal:(sim.approach||'balanced');
+        const personal=sim.batterAggression?.[batter.name]||sim.batterAggression?.[inn.strikerIndex===0?'striker':'nonStriker']||'balanced';const approach=personal!=='balanced'?personal:(sim.approach||'balanced');
         // Outcome weights: dot, 1, 2, 3, 4, 6. Ratings and tactics shift probabilities.
         let w=[31,31,9,1.5,17,7.5];
         const shift=skillDiff*.22;
