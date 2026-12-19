@@ -270,7 +270,8 @@ async function handleRoomStateChange() {
         applyingRemoteRoomState=true; state=incoming;
         localStorage.setItem(SAVE_KEY,JSON.stringify(state));
         applyingRemoteRoomState=false; renderInit();
-        toast('Host ne game update kiya hai');
+        if(state.screen==='auction') toast('Host ne auction start kiya hai');
+        else toast('Host ne game update kiya hai');
     } catch(e) { applyingRemoteRoomState=false; console.error('Room state receive failed',e); }
 }
 
@@ -477,15 +478,48 @@ async function loadRoom(roomId,code){
  const {data:{user}}=await c.auth.getUser(); activeRoom={id:room.id,code:code||room.room_code,settings:room.settings,players:players||[],isHost:room.host_user_id===user.id||!!(players||[]).find(p=>p.user_id===user.id&&p.is_host),status:room.status};
  if(roomChannel) await c.removeChannel(roomChannel);
  roomChannel=c.channel('cm-room-'+roomId).on('postgres_changes',{event:'*',schema:'public',table:'cm_room_players',filter:'room_id=eq.'+roomId},()=>refreshRoom()).on('postgres_changes',{event:'UPDATE',schema:'public',table:'cm_rooms',filter:'id=eq.'+roomId},()=>refreshRoom()).on('postgres_changes',{event:'*',schema:'public',table:'cm_game_states',filter:'room_id=eq.'+roomId},()=>handleRoomStateChange()).on('postgres_changes',{event:'*',schema:'public',table:'cm_match_responses',filter:'room_id=eq.'+roomId},()=>refreshRoomMatchResponses()).on('postgres_changes',{event:'*',schema:'public',table:'cm_match_intents',filter:'room_id=eq.'+roomId},()=>refreshRoomMatchIntents()).subscribe();
- const {data:shared}=await c.from('cm_game_states').select('revision').eq('room_id',roomId).maybeSingle(); roomRevision=Number(shared?.revision||0);
+ const {data:shared}=await c.from('cm_game_states').select('state,revision').eq('room_id',roomId).maybeSingle(); roomRevision=Number(shared?.revision||0);
  await refreshRoomMatchResponses(); await refreshRoomMatchIntents();
- state.screen='lobby'; render();
+ if(room.status==='auction' && !activeRoom.isHost && shared?.state?.game){
+  applyingRemoteRoomState=true; state=shared.state.game; localStorage.setItem(SAVE_KEY,JSON.stringify(state)); applyingRemoteRoomState=false;
+  renderInit();
+ }else if(room.status==='auction' && activeRoom.isHost && state.stage==='auction'){
+  state.screen='auction'; renderInit();
+ }else{state.screen='lobby';render();}
 }
 async function refreshRoom(showToast=false){if(!activeRoom)return;try{const id=activeRoom.id,code=activeRoom.code;await loadRoom(id,code);if(showToast)toast('Room details refreshed')}catch(e){console.error(e);if(showToast)toast(e.message||'Room refresh failed')}}
 async function createOnlineRoom(){try{const c=await ensureRoomAuth();const name=$('#room-name').value.trim();const team=$('#room-team').value;const ai=document.querySelector('input[name="room-ai"]:checked').value; if(!name)throw new Error('Enter your display name.');const {data,error}=await c.rpc('cm_create_room',{p_display_name:name,p_team_id:team,p_settings:{roomType:'friends',aiMode:ai,format:'full'}});if(error)throw error;state.user=name;await loadRoom(data[0].room_id,data[0].room_code);toast('Room created. Share the code with friends.')}catch(e){toast(e.message||'Could not create room');console.error(e)}}
 async function joinOnlineRoom(){try{const c=await ensureRoomAuth();const name=$('#join-name').value.trim();const code=$('#join-code').value.trim().toUpperCase();const team=$('#join-team').value;if(!name||!code)throw new Error('Enter your name and room code.');const {data,error}=await c.rpc('cm_join_room',{p_room_code:code,p_display_name:name,p_team_id:team});if(error)throw error;state.user=name;await loadRoom(data[0].room_id,data[0].room_code);toast('Joined room successfully.')}catch(e){toast(e.message||'Could not join room');console.error(e)}}
 async function changeRoomAi(mode){try{const c=getRoomClient();const settings={...activeRoom.settings,aiMode:mode};const {error}=await c.rpc('cm_update_room_settings',{p_room_id:activeRoom.id,p_settings:settings});if(error)throw error;activeRoom.settings=settings;render()}catch(e){toast(e.message)}}
-async function startOnlineRoom(){try{const c=getRoomClient();const {data:{user}}=await c.auth.getUser();if(!activeRoom.isHost&&!activeRoom.players.some(p=>p.user_id===user?.id&&p.is_host))throw new Error('Host identity confirm nahi hui. Room ko host account se refresh karke dobara try karo.');if(activeRoom.players.length<2)throw new Error('At least 2 friends are required.');const initialSnapshot={game:JSON.parse(JSON.stringify(state)),phase:'auction',aiMode:activeRoom.settings.aiMode,roomPlayers:activeRoom.players.map(p=>({userId:p.user_id,teamId:p.team_id,displayName:p.display_name})),savedAt:new Date().toISOString()};const {error}=await c.rpc('cm_start_room',{p_room_id:activeRoom.id,p_initial_state:initialSnapshot});if(error)throw error;activeRoom.status='auction';await publishRoomState(false);render();toast('Room started. Host can publish shared game progress.')}catch(e){toast(e.message)}}
+async function startOnlineRoom(){
+ const previousState=JSON.parse(JSON.stringify(state));
+ try{
+  if(!activeRoom)throw new Error('Room connection missing. Refresh the lobby and try again.');
+  const c=getRoomClient();const {data:{user}}=await c.auth.getUser();
+  const hostPlayer=(activeRoom.players||[]).find(p=>p.user_id===user?.id&&(p.is_host||activeRoom.isHost)) || (activeRoom.isHost?(activeRoom.players||[]).find(p=>p.is_host):null);
+  if(!activeRoom.isHost&&!hostPlayer)throw new Error('Host identity confirm nahi hui. Host account se room refresh karke try karo.');
+  if(activeRoom.players.length<2)throw new Error('At least 2 friends are required.');
+  if(!hostPlayer?.team_id)throw new Error('Host franchise nahi mil rahi. Lobby refresh karke try karo.');
+  // A room start must create a real auction state, not merely change the DB room status.
+  state={...state,user:hostPlayer.display_name||state.user,team:hostPlayer.team_id,mode:'friends',retention:'none',retained:[],purse:120,squads:{},screen:'auction',stage:'setup',season:2025,matchNo:0,points:{},lastMatch:null,isPaused:false,auctionWasRunning:false};
+  TEAMS.forEach(t=>state.squads[t.id]=[]);
+  activeRoom.status='auction';
+  startAuction();
+  state.screen='auction';state.stage='auction';state.isPaused=false;
+  const initialSnapshot={game:JSON.parse(JSON.stringify(state)),phase:'auction',aiMode:activeRoom.settings.aiMode,roomPlayers:activeRoom.players.map(p=>({userId:p.user_id,teamId:p.team_id,displayName:p.display_name})),savedAt:new Date().toISOString()};
+  const {error}=await c.rpc('cm_start_room',{p_room_id:activeRoom.id,p_initial_state:initialSnapshot});
+  if(error)throw error;
+  await publishRoomState(false);
+  showScreen('auction');
+  toast('Auction started. Friends room is live.');
+ }catch(e){
+  state=previousState;
+  if(activeRoom)activeRoom.status='waiting';
+  render();
+  console.error('Start friends auction failed',e);
+  toast(e.message||'Auction start nahi ho paya');
+ }
+}
 function copyRoomCode(){if(activeRoom?.code)navigator.clipboard?.writeText(activeRoom.code).then(()=>toast('Room code copied')).catch(()=>toast('Room code: '+activeRoom.code))}
 async function leaveRoomView(){if(roomChannel){await getRoomClient().removeChannel(roomChannel);roomChannel=null;}activeRoom=null;roomMatchResponses=[];showScreen('friends')}
 
@@ -736,7 +770,8 @@ function rtmAllowance(retainedCount) {
     return Math.min(2, Math.max(0, 6 - retainedCount));
 }
 function startAuction() {
-    const aiRetained = state.retention === 'none' ? [] : TEAMS.filter(t => t.id !== state.team).flatMap(t => OFFICIAL_RETENTIONS[t.id] || []);
+    const humanTeams = activeRoom && activeRoom.status === 'auction' ? roomHumanTeamIds() : new Set([state.team].filter(Boolean));
+    const aiRetained = state.retention === 'none' ? [] : TEAMS.filter(t => t.id !== state.team && !humanTeams.has(t.id)).flatMap(t => OFFICIAL_RETENTIONS[t.id] || []);
     const eligiblePlayers = PLAYERS.filter(p => !state.retained.includes(p.name) && !aiRetained.includes(p.name)).map(p => ({...p,status:'available'}));
     const setBuckets = new Map();
     eligiblePlayers.forEach(p=>{ if(!setBuckets.has(p.auctionSet)) setBuckets.set(p.auctionSet,[]); setBuckets.get(p.auctionSet).push(p); });
@@ -760,6 +795,7 @@ function startAuction() {
     state.aiBidCounts = {};
     state.roundAI = 0;
     TEAMS.filter(t => t.id !== state.team).forEach(t => {
+        if (humanTeams.has(t.id)) { state.squads[t.id] = []; state.aiPurses[t.id] = 120; return; }
         let retained = state.retention === 'none' ? [] : (OFFICIAL_RETENTIONS[t.id] || []);
         let costs = retained.map( (n, i) => {
             let kind = retentionType(n);
@@ -851,7 +887,8 @@ function auction() {
 function resolveSkippedLotsForRivals(players){
  for(const p of players){
   if(!p||state.sold.some(x=>x.name===p.name)||state.unsold.some(x=>x.name===p.name))continue;
-  const buyers=TEAMS.filter(t=>t.id!==state.team).map(t=>{
+  const humanTeams=isFriendsAuction()?roomHumanTeamIds():new Set([state.team]);
+  const buyers=TEAMS.filter(t=>!humanTeams.has(t.id)).map(t=>{
    const squad=state.squads[t.id]||[], purse=Number(state.aiPurses?.[t.id]||0);
    const overseas=squad.filter(x=>x.nation==='Overseas').length;
    const roleKey=p.role.includes('WK')?'WK':p.role.includes('All-rounder')?'All-rounder':p.role.includes('Bowler')?'Bowler':'Batter';
@@ -1077,7 +1114,8 @@ function aiBid() {
     const p=currentPlayer();
     if(!p||state.isPaused)return false;
     const next=state.bid?nextBidAmount(state.bid):Number(p.base||.2);
-    const candidates=TEAMS.filter(t=>t.id!==state.team&&state.highBidder!==t.id).map(t=>{
+    const humanTeams=isFriendsAuction()?roomHumanTeamIds():new Set([state.team]);
+    const candidates=TEAMS.filter(t=>t.id!==state.team&&!humanTeams.has(t.id)&&state.highBidder!==t.id).map(t=>{
         const plan=aiSquadPlan(t.id,p),maxBid=aiMaxWillingness(t.id,p);
         if(plan.squad.length>=25||maxBid<next||plan.purse<next||plan.overseasSlots===0)return null;
         const strategic=aiAuctionBidScore(t.id,p,plan);
@@ -1095,7 +1133,7 @@ function aiBid() {
     for(const option of weighted){draw-=option.weight;if(draw<=0){chosen=option;break;}}
     const tier=aiPlayerTier(p);
     const needBoost=Math.min(.16,chosen.plan.roleGap*.025+chosen.plan.squadGap*.008);
-    const chance=(tier==='Elite'?.68:tier==='Star'?.54:tier==='Quality'?.38:.22)+needBoost;
+    const chance=Math.min(.94,(tier==='Elite'?.88:tier==='Star'?.78:tier==='Quality'?.66:.30)+needBoost);
     // AI franchises bid selectively; interested teams can enter later rather than all reacting every time.
     // Under intense bidding, AI may stop only when its own calculated value ceiling is reached.
     if(Math.random()>chance)return false;
@@ -1253,7 +1291,8 @@ function completeAIAuctions() {
     const unsoldMap = new Map((state.unsold || []).map(p => [p.name, p]));
     for (const p of ordered) {
         const base = Number(p.base || .2);
-        const bidders = TEAMS.map(t => {
+        const humanTeams=isFriendsAuction()?roomHumanTeamIds():new Set([state.team]);
+        const bidders = TEAMS.filter(t=>!humanTeams.has(t.id)).map(t => {
             const cap = aiMaxWillingness(t.id, p);
             const plan = aiSquadPlan(t.id, p);
             if (cap < base || plan.purse < base || plan.squad.length >= 25 || plan.overseasSlots === 0) return null;
