@@ -285,3 +285,31 @@ button.set-modal-card{width:100%;color:var(--text);font:inherit;text-align:left;
   .cc-window{padding:8px!important}
   .cc-innings-strip{margin:5px 0}
 }
+
+
+/* v5.3 MATCH DESK: landscape-first mobile gameplay */
+.cc-landscape-btn{display:none;background:#174f72;color:#fff;border:1px solid #4e86a6;border-radius:6px;padding:7px 9px;font-size:9px;font-weight:900}
+@media(max-width:760px){
+ .cc-live{margin:6px auto 12px;border-radius:10px}
+ .cc-live-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;padding:7px 9px}
+ .cc-live-head>div:first-child{min-width:0}.cc-live-head h2{font-size:clamp(13px,3.6vw,18px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .cc-landscape-btn{display:inline-block;grid-column:1/-1;justify-self:start}
+ .cc-live-score strong{font-size:clamp(21px,5vw,27px)}
+ .cc-match-grid{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,.92fr)!important;gap:6px;padding:6px}
+ .cc-batting{min-height:0}.cc-bowler-column{display:flex;flex-direction:column;gap:6px;min-width:0}
+ .cc-window{padding:7px!important;border-radius:7px}.cc-window-title{padding:6px 7px;font-size:9px}
+ .cc-table{font-size:9px}.cc-table th,.cc-table td{padding:4px 3px}.cc-table th:nth-child(5),.cc-table td:nth-child(5){display:none}
+ .cc-innings-strip{padding:6px}.cc-innings-strip b{font-size:10px}.cc-commentary{height:75px;font-size:9px}
+ .cc-bowler-card{grid-template-columns:27px minmax(0,1fr) auto;gap:5px;padding:6px}.cc-bowler-avatar{width:26px;height:26px;font-size:8px}
+ .cc-bowler-card b{font-size:9px}.cc-bowler-card small{font-size:8px}.cc-bowler-card>strong{font-size:9px}
+ .cc-tactic-options{padding:5px;gap:3px}.cc-tactic-options button,.cc-wide{font-size:8px;padding:7px 3px}
+ .cc-bottom-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:5px}.cc-bottom-bar button{min-width:0;padding:8px 3px;font-size:9px}
+ .cc-quick-deliveries{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:5px}.cc-quick-deliveries button{padding:8px 3px;font-size:8px}
+ .cc-pregrid{grid-template-columns:1fr!important}.cc-info-grid div{padding:7px}.cc-xi-list{max-height:190px}
+ .franchise-team-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.franchise-team-tile{min-width:0;padding:10px}.franchise-team-tile span{font-size:10px}
+ .player-centre-layout{display:grid!important;grid-template-columns:minmax(0,1fr)!important}.player-directory{max-height:38vh}.player-profile-card{margin-top:0}
+}
+@media(max-width:760px) and (orientation:landscape){
+ .app-shell{padding:0 8px}.topbar{height:44px}.cc-live{margin:4px auto 8px}.cc-live-head{grid-template-columns:minmax(0,1fr) auto;padding:4px 8px}.cc-landscape-btn{grid-column:auto;justify-self:end}
+ .cc-match-grid{grid-template-columns:minmax(0,1.2fr) minmax(250px,.8fr)!important}.cc-commentary{height:58px}.cc-bottom-bar{grid-template-columns:repeat(6,minmax(0,1fr))}
+}

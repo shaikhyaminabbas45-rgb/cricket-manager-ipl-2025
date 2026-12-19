@@ -342,6 +342,8 @@ function render() {
         app.innerHTML = playerCentre();
     if (state.screen === 'franchises')
         app.innerHTML = franchiseCentre();
+    if (state.screen === 'franchise-detail')
+        app.innerHTML = franchiseTeamDetail();
     if (state.screen === 'records')
         app.innerHTML = recordsCentre();
     if (state.screen === 'friends')
@@ -355,20 +357,28 @@ function franchiseCentre(){
  const squad=state.squads[selected.id]||[];
  const purse=selected.id===state.team?Number(state.purse||0):Math.max(0,120-squad.reduce((n,x)=>n+Number(x.cost||0),0));
  const sold=(state.sold||[]).filter(x=>x.soldTo===selected.id);
- return `<div class="section-head"><div><div class="eyebrow">IPL 2025 · FRANCHISE DIRECTORY</div><h2>All 10 Teams</h2><p class="muted">Har franchise ki complete squad, purchases, overseas count aur remaining purse dekho.</p></div><button class="ghost" onclick="showScreen('squad')">← Squad Manager</button></div><div class="franchise-modal-layout"><nav class="franchise-team-grid">${TEAMS.map(t=>{const sq=state.squads[t.id]||[];const pu=t.id===state.team?Number(state.purse||0):Math.max(0,120-sq.reduce((n,x)=>n+Number(x.cost||0),0));return `<button class="franchise-team-tile ${selected.id===t.id?'active':''}" onclick="state.rivalViewTeam='${t.id}';render()"><b>${t.name}</b><span>${sq.length}/25 players · ${money(pu)} left</span>${t.id===state.team?'<small>YOUR FRANCHISE</small>':''}</button>`}).join('')}</nav><article class="franchise-detail"><span class="eyebrow">SELECTED FRANCHISE</span><h3>${selected.name}</h3><div class="franchise-summary"><div><span class="eyebrow">PURSE LEFT</span><strong>${money(purse)}</strong></div><div><span class="eyebrow">SQUAD SIZE</span><strong>${squad.length}/25</strong></div><div><span class="eyebrow">OVERSEAS</span><strong>${squad.filter(x=>x.nation==='Overseas').length}/8</strong></div></div><div class="franchise-player-list">${squad.length?squad.map(x=>`<div class="franchise-player-row"><span><b>${esc(x.name)}</b><small>${esc(x.role||'Player')} · ${x.nation||'India'}</small></span><strong>${money(x.cost||0)}</strong></div>`).join(''):'<p class="muted">No players purchased yet.</p>'}</div><p class="small-text">${sold.length} auction purchases recorded for this franchise.</p></article></div>`;
+ return `<div class="section-head"><div><div class="eyebrow">IPL 2025 · FRANCHISE DIRECTORY</div><h2>All 10 Teams</h2><p class="muted">Har franchise ki complete squad, purchases, overseas count aur remaining purse dekho.</p></div><button class="ghost" onclick="showScreen('squad')">← Squad Manager</button></div><div class="franchise-modal-layout"><nav class="franchise-team-grid">${TEAMS.map(t=>{const sq=state.squads[t.id]||[];const pu=t.id===state.team?Number(state.purse||0):Math.max(0,120-sq.reduce((n,x)=>n+Number(x.cost||0),0));return `<button class="franchise-team-tile ${selected.id===t.id?'active':''}" onclick="state.rivalViewTeam='${t.id}';state.screen='franchise-detail';render()"><b>${t.name}</b><span>${sq.length}/25 players · ${money(pu)} left</span>${t.id===state.team?'<small>YOUR FRANCHISE</small>':''}</button>`}).join('')}</nav><article class="franchise-detail"><span class="eyebrow">SELECTED FRANCHISE</span><h3>${selected.name}</h3><div class="franchise-summary"><div><span class="eyebrow">PURSE LEFT</span><strong>${money(purse)}</strong></div><div><span class="eyebrow">SQUAD SIZE</span><strong>${squad.length}/25</strong></div><div><span class="eyebrow">OVERSEAS</span><strong>${squad.filter(x=>x.nation==='Overseas').length}/8</strong></div></div><div class="franchise-player-list">${squad.length?squad.map(x=>`<div class="franchise-player-row"><span><b>${esc(x.name)}</b><small>${esc(x.role||'Player')} · ${x.nation||'India'}</small></span><strong>${money(x.cost||0)}</strong></div>`).join(''):'<p class="muted">No players purchased yet.</p>'}</div><p class="small-text">${sold.length} auction purchases recorded for this franchise.</p></article></div>`;
+}
+
+function franchiseTeamDetail(){
+ const selected=TEAMS.find(t=>t.id===(state.rivalViewTeam||state.team))||TEAMS[0];
+ const squad=state.squads[selected.id]||[];
+ const purse=selected.id===state.team?Number(state.purse||0):Math.max(0,120-squad.reduce((n,x)=>n+Number(x.cost||0),0));
+ const sold=(state.sold||[]).filter(x=>x.soldTo===selected.id);
+ return `<div class="section-head"><div><div class="eyebrow">FRANCHISE SQUAD</div><h2>${selected.name}</h2><p class="muted">${squad.length}/25 players · ${squad.filter(x=>x.nation==='Overseas').length}/8 overseas · ${money(purse)} purse left</p></div><button class="ghost" onclick="state.screen='franchises';render()">← All Teams</button></div><section class="panel franchise-detail"><div class="franchise-player-list">${squad.length?squad.map(x=>`<div class="franchise-player-row"><span><b>${esc(x.name)}</b><small>${esc(x.role||'Player')} · ${x.nation||'India'}</small></span><strong>${money(x.cost||0)}</strong></div>`).join(''):'<p class="muted">No players purchased yet.</p>'}</div><p class="small-text">${sold.length} auction purchases recorded.</p></section>`;
 }
 
 function filterPlayerDirectory(value){
+ const input=document.querySelector('.player-search-row input');
+ const caret=input?input.selectionStart:String(value||'').length;
  state.playerSearch=value;
  const q=String(value||'').trim().toLowerCase(), role=state.playerRoleFilter||'All';
  const names=[...new Set([...PLAYERS.map(p=>p.name),...Object.values(PRE_AUCTION_ROSTERS||{}).flat(),...Object.values(OFFICIAL_RETENTIONS||{}).flat()])].filter(Boolean).sort((a,b)=>a.localeCompare(b));
  const filtered=names.filter(n=>{const p=playerProfile(n);return (!q||n.toLowerCase().includes(q))&&(role==='All'||p.role===role);});
- const list=document.querySelector('.player-directory');
- if(!list)return;
- const selected=filtered.includes(state.selectedPlayer)?state.selectedPlayer:(filtered[0]||'');
- list.innerHTML=filtered.slice(0,180).map(n=>{const x=playerProfile(n);return `<button class="player-directory-row ${n===selected?'selected':''}" data-player-search="${esc(n.toLowerCase())}" onclick="state.selectedPlayer=${JSON.stringify(n)};render()"><span><b>${esc(n)}</b><small>${x.role} · ${x.nation}</small></span><strong>${x.overall}</strong></button>`}).join('')||'<p class="muted">No matching players.</p>';
- const count=document.getElementById('player-search-count');
- if(count)count.textContent=`Showing ${Math.min(filtered.length,180)} of ${filtered.length} matching names.`;
+ state.selectedPlayer=filtered.includes(state.selectedPlayer)?state.selectedPlayer:(filtered[0]||'');
+ render();
+ const next=document.querySelector('.player-search-row input');
+ if(next){next.focus();next.setSelectionRange(caret,caret);}
 }
 function playerCentre(){
  const allNames=[...new Set([...PLAYERS.map(p=>p.name),...Object.values(PRE_AUCTION_ROSTERS||{}).flat(),...Object.values(OFFICIAL_RETENTIONS||{}).flat()])].filter(Boolean).sort((a,b)=>a.localeCompare(b));
@@ -464,7 +474,7 @@ async function ensureRoomAuth(){const c=getRoomClient(); const {data:{session}}=
 async function loadRoom(roomId,code){
  const c=getRoomClient(); const [{data:room,error:re},{data:players,error:pe}] = await Promise.all([c.from('cm_rooms').select('*').eq('id',roomId).single(),c.from('cm_room_players').select('*').eq('room_id',roomId).order('joined_at')]);
  if(re) throw re; if(pe) throw pe;
- const {data:{user}}=await c.auth.getUser(); activeRoom={id:room.id,code:code||room.room_code,settings:room.settings,players:players||[],isHost:room.host_user_id===user.id,status:room.status};
+ const {data:{user}}=await c.auth.getUser(); activeRoom={id:room.id,code:code||room.room_code,settings:room.settings,players:players||[],isHost:room.host_user_id===user.id||!!(players||[]).find(p=>p.user_id===user.id&&p.is_host),status:room.status};
  if(roomChannel) await c.removeChannel(roomChannel);
  roomChannel=c.channel('cm-room-'+roomId).on('postgres_changes',{event:'*',schema:'public',table:'cm_room_players',filter:'room_id=eq.'+roomId},()=>refreshRoom()).on('postgres_changes',{event:'UPDATE',schema:'public',table:'cm_rooms',filter:'id=eq.'+roomId},()=>refreshRoom()).on('postgres_changes',{event:'*',schema:'public',table:'cm_game_states',filter:'room_id=eq.'+roomId},()=>handleRoomStateChange()).on('postgres_changes',{event:'*',schema:'public',table:'cm_match_responses',filter:'room_id=eq.'+roomId},()=>refreshRoomMatchResponses()).on('postgres_changes',{event:'*',schema:'public',table:'cm_match_intents',filter:'room_id=eq.'+roomId},()=>refreshRoomMatchIntents()).subscribe();
  const {data:shared}=await c.from('cm_game_states').select('revision').eq('room_id',roomId).maybeSingle(); roomRevision=Number(shared?.revision||0);
@@ -475,7 +485,7 @@ async function refreshRoom(showToast=false){if(!activeRoom)return;try{const id=a
 async function createOnlineRoom(){try{const c=await ensureRoomAuth();const name=$('#room-name').value.trim();const team=$('#room-team').value;const ai=document.querySelector('input[name="room-ai"]:checked').value; if(!name)throw new Error('Enter your display name.');const {data,error}=await c.rpc('cm_create_room',{p_display_name:name,p_team_id:team,p_settings:{roomType:'friends',aiMode:ai,format:'full'}});if(error)throw error;state.user=name;await loadRoom(data[0].room_id,data[0].room_code);toast('Room created. Share the code with friends.')}catch(e){toast(e.message||'Could not create room');console.error(e)}}
 async function joinOnlineRoom(){try{const c=await ensureRoomAuth();const name=$('#join-name').value.trim();const code=$('#join-code').value.trim().toUpperCase();const team=$('#join-team').value;if(!name||!code)throw new Error('Enter your name and room code.');const {data,error}=await c.rpc('cm_join_room',{p_room_code:code,p_display_name:name,p_team_id:team});if(error)throw error;state.user=name;await loadRoom(data[0].room_id,data[0].room_code);toast('Joined room successfully.')}catch(e){toast(e.message||'Could not join room');console.error(e)}}
 async function changeRoomAi(mode){try{const c=getRoomClient();const settings={...activeRoom.settings,aiMode:mode};const {error}=await c.rpc('cm_update_room_settings',{p_room_id:activeRoom.id,p_settings:settings});if(error)throw error;activeRoom.settings=settings;render()}catch(e){toast(e.message)}}
-async function startOnlineRoom(){try{const c=getRoomClient();if(activeRoom.players.length<2)throw new Error('At least 2 friends are required.');const initialSnapshot={game:JSON.parse(JSON.stringify(state)),phase:'auction',aiMode:activeRoom.settings.aiMode,roomPlayers:activeRoom.players.map(p=>({userId:p.user_id,teamId:p.team_id,displayName:p.display_name})),savedAt:new Date().toISOString()};const {error}=await c.rpc('cm_start_room',{p_room_id:activeRoom.id,p_initial_state:initialSnapshot});if(error)throw error;activeRoom.status='auction';await publishRoomState(false);render();toast('Room started. Host can publish shared game progress.')}catch(e){toast(e.message)}}
+async function startOnlineRoom(){try{const c=getRoomClient();const {data:{user}}=await c.auth.getUser();if(!activeRoom.isHost&&!activeRoom.players.some(p=>p.user_id===user?.id&&p.is_host))throw new Error('Host identity confirm nahi hui. Room ko host account se refresh karke dobara try karo.');if(activeRoom.players.length<2)throw new Error('At least 2 friends are required.');const initialSnapshot={game:JSON.parse(JSON.stringify(state)),phase:'auction',aiMode:activeRoom.settings.aiMode,roomPlayers:activeRoom.players.map(p=>({userId:p.user_id,teamId:p.team_id,displayName:p.display_name})),savedAt:new Date().toISOString()};const {error}=await c.rpc('cm_start_room',{p_room_id:activeRoom.id,p_initial_state:initialSnapshot});if(error)throw error;activeRoom.status='auction';await publishRoomState(false);render();toast('Room started. Host can publish shared game progress.')}catch(e){toast(e.message)}}
 function copyRoomCode(){if(activeRoom?.code)navigator.clipboard?.writeText(activeRoom.code).then(()=>toast('Room code copied')).catch(()=>toast('Room code: '+activeRoom.code))}
 async function leaveRoomView(){if(roomChannel){await getRoomClient().removeChannel(roomChannel);roomChannel=null;}activeRoom=null;roomMatchResponses=[];showScreen('friends')}
 
@@ -1084,7 +1094,9 @@ function aiBid() {
     let draw=Math.random()*total,chosen=weighted[0];
     for(const option of weighted){draw-=option.weight;if(draw<=0){chosen=option;break;}}
     const tier=aiPlayerTier(p);
-    const chance=tier==='Elite'?.999:tier==='Star'?.992:tier==='Quality'?.96:.84;
+    const needBoost=Math.min(.16,chosen.plan.roleGap*.025+chosen.plan.squadGap*.008);
+    const chance=(tier==='Elite'?.68:tier==='Star'?.54:tier==='Quality'?.38:.22)+needBoost;
+    // AI franchises bid selectively; interested teams can enter later rather than all reacting every time.
     // Under intense bidding, AI may stop only when its own calculated value ceiling is reached.
     if(Math.random()>chance)return false;
     state.bid=next;
@@ -1104,7 +1116,7 @@ function scheduleAuctionResponse() {
         aiTurnTimer = null;
         if (state.isPaused)
             return;
-        let didBid = (state.roundAI || 0) < 30 ? aiBid() : false;
+        let didBid = (state.roundAI || 0) < 8 ? aiBid() : false;
         if (didBid) {
             saveGame();
             render();
@@ -1535,7 +1547,7 @@ function match() {
       const validXI = xi.length===11 && state.captain && state.wicketkeeper;
       return `<div class="cc-page">
         <div class="cc-topline"><span>SEASON ${state.season} / IPL</span><span>FIXTURE ${state.matchNo+1} · T20</span><span>${state.team||'NO TEAM'} MANAGER</span></div>
-        <div class="cc-match-heading"><div><div class="eyebrow">UPCOMING FIXTURE</div><h1>${teamName(state.team)} <span>v</span> ${opp.name}</h1><p>Match preparation · Playing conditions · Team selection</p></div><div class="cc-match-badge">🏏 <b>MATCH<br>DAY</b></div></div>
+        <div class="cc-match-heading"><div><div class="eyebrow">UPCOMING FIXTURE</div><h1>${teamName(state.team)} <span>v</span> ${opp.name}</h1><p>Round ${fx?.round||Math.floor(state.matchNo/5)+1} · Fixture ${state.matchNo+1} · T20 · Match preparation</p></div><div class="cc-match-badge">🏏 <b>MATCH<br>DAY</b></div></div>
         <div class="cc-pregrid"><section class="cc-window"><div class="cc-window-title">MATCH DETAILS</div><div class="cc-teams-strip"><div><b>${state.team}</b><strong>${teamName(state.team)}</strong><small>HOME TEAM</small></div><div class="cc-vs">VS</div><div><b>${opp.id}</b><strong>${opp.name}</strong><small>AWAY TEAM</small></div></div><div class="cc-info-grid"><div><small>FORMAT</small><b>T20 · 20 OVERS</b></div><div><small>VENUE</small><b>${['Wankhede Stadium','M. A. Chidambaram Stadium','Narendra Modi Stadium','Eden Gardens'][state.matchNo%4]}</b></div><div><small>PITCH</small><b>${state.pitch||'Balanced'}</b></div><div><small>WEATHER</small><b>${state.weather||'Clear'}</b></div><div><small>OUTFIELD</small><b>${state.outfield||'Fast'}</b></div><div><small>DEW</small><b>${state.dew||'None'}</b></div></div></section>
         <section class="cc-window"><div class="cc-window-title">YOUR PLAYING XI <span>${xi.length}/11 SELECTED</span></div><div class="cc-xi-list">${(state.xi||[]).map((n,i)=>{let pl=p.find(x=>x.name===n);return `<div><i>${i+1}</i><b>${n}</b><small>${pl?.role||'Player'}</small>${n===state.captain?'<em>C</em>':''}${n===state.wicketkeeper?'<em>WK</em>':''}</div>`}).join('')||'<p class="muted">Playing XI select karo before starting match.</p>'}</div><div class="cc-xi-footer"><span>Captain: <b>${state.captain||'Not selected'}</b></span><span>Wicketkeeper: <b>${state.wicketkeeper||'Not selected'}</b></span><button onclick="showScreen('lineup')">EDIT TEAM</button></div></section></div>
         <div class="cc-pre-actions"><button class="cc-blue" onclick="showScreen('lineup')">SELECT PLAYING XI</button><button onclick="ccOpen('conditions')">PLAYING CONDITIONS</button><button onclick="showScreen('tournament')">FIXTURES & TABLE</button><button class="cc-green" onclick="startMatchEngine()" ${validXI?'':'disabled'}>START MATCH ▶</button></div>
@@ -1554,7 +1566,7 @@ function match() {
     const recent=inn.commentary.slice(-7).reverse();
     const oversText=`${over}.${ball}`;
     return `<div class="cc-live">
-      <div class="cc-live-head"><div><small>IPL ${state.season} · MATCH ${state.matchNo+1}</small><h2>${teamName(sim.homeId)} <span>v</span> ${teamName(sim.awayId)}</h2><p>${sim.currentInnings===0?'FIRST INNINGS':'SECOND INNINGS'} · ${sim.complete?'MATCH COMPLETE':'LIVE MATCH'}</p></div><div class="cc-live-score"><strong>${inn.runs}/${inn.wickets}</strong><span>${oversText} / 20 OVERS</span>${inn.target?`<small>TARGET ${inn.target} · NEED ${Math.max(0,inn.target-inn.runs)}</small>`:''}</div></div>
+      <div class="cc-live-head"><div><small>IPL ${state.season} · MATCH ${state.matchNo+1}</small><h2>${teamName(sim.homeId)} <span>v</span> ${teamName(sim.awayId)}</h2><p>${sim.currentInnings===0?'FIRST INNINGS':'SECOND INNINGS'} · ${sim.complete?'MATCH COMPLETE':'LIVE MATCH'}</p></div><button class="cc-landscape-btn" onclick="requestMatchLandscape()">↻ LANDSCAPE</button><div class="cc-live-score"><strong>${inn.runs}/${inn.wickets}</strong><span>${oversText} / 20 OVERS</span>${inn.target?`<small>TARGET ${inn.target} · NEED ${Math.max(0,inn.target-inn.runs)}</small>`:''}</div></div>
       <div class="cc-match-grid"><section class="cc-window cc-batting"><div class="cc-window-title">BATTING CARD <span>${teamName(inn.teamId)}</span></div><table class="cc-table"><thead><tr><th>BATSMAN</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead><tbody>${activeBatters.slice(0,2).map(b=>`<tr><td><b>${b.name}</b>${b===striker?' <em>*</em>':''}</td><td>${b.runs}</td><td>${b.balls}</td><td>${b.fours}</td><td>${b.sixes}</td><td>${b.balls?(b.runs/b.balls*100).toFixed(1):'0.0'}</td></tr>`).join('')}${inn.batting.filter(b=>b.out).slice(-3).map(b=>`<tr class="cc-dim"><td>${b.name}</td><td>${b.runs}</td><td>${b.balls}</td><td>${b.fours}</td><td>${b.sixes}</td><td>${b.balls?(b.runs/b.balls*100).toFixed(1):'0.0'}</td></tr>`).join('')}</tbody></table>
       <div class="cc-innings-strip"><div><small>EXTRAS</small><b>${Math.max(0,inn.runs-inn.batting.reduce((a,b)=>a+b.runs,0))}</b></div><div><small>RUN RATE</small><b>${inn.balls?(inn.runs/(inn.balls/6)).toFixed(2):'0.00'}</b></div><div><small>PARTNERSHIP</small><b>${activeBatters.slice(0,2).reduce((a,b)=>a+b.runs,0)} runs</b></div></div>
       <div class="cc-window-title cc-comment-title">COMMENTARY <span>OVER ${oversText}</span></div><div class="cc-commentary">${recent.map(x=>`<div>${x}</div>`).join('')||'<div>Match ready. Select a tactical option and play the next over.</div>'}</div></section>
@@ -1566,6 +1578,7 @@ function match() {
       ${state.ccModal?ccModal():''}
     </div>`;
 }
+function requestMatchLandscape(){const el=document.documentElement;const go=()=>{if(screen.orientation?.lock)screen.orientation.lock('landscape').catch(()=>toast('Phone ko landscape position mein rotate kar dein.'));};if(!document.fullscreenElement&&el.requestFullscreen)el.requestFullscreen().then(go).catch(()=>toast('Phone ko landscape position mein rotate kar dein.'));else go();}
 function ccSetCondition(key,value){
  if(state.matchSim){toast('Match start hone ke baad conditions change nahi hoti');return;}
  state[key]=value;saveGame();
