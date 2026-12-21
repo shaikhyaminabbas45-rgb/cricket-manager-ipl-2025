@@ -75,6 +75,10 @@ let applyingRemoteRoomState = false;
 let roomRevision = 0;
 let roomMatchResponses = [];
 let roomMatchIntents = [];
+let roomControl = {is_paused:false, revision:0};
+let roomResumeRequests = [];
+let roomBidRequests = [];
+let roomBidPending = false;
 // Save keys must exist before load() reads them during state initialization.
 const SAVE_KEY = 'cm_save_v2';
 const BACKUP_KEY = 'cm_save_v2_backup';
@@ -253,7 +257,7 @@ async function loadLatestRoomState(showToast=true) {
         const incoming=data?.state?.game;
         if(!incoming || typeof incoming!=='object') throw new Error('Host has not published a game snapshot yet.');
         if(!confirm('Latest shared game load karne se is browser ka current game replace hoga. Continue?')) return;
-        applyingRemoteRoomState=true; state=incoming; roomRevision=Number(data.revision||0);
+        const {data:{user}}=await getRoomClient().auth.getUser(); applyingRemoteRoomState=true; state=incoming; const mine=(activeRoom.players||[]).find(x=>x.user_id===user?.id); if(mine?.team_id){state.team=mine.team_id;state.purse=Number(state.aiPurses?.[mine.team_id]??state.purse??120);} state.isPaused=!!roomControl.is_paused; roomRevision=Number(data.revision||0);
         localStorage.setItem(SAVE_KEY,JSON.stringify(state));
         applyingRemoteRoomState=false; renderInit();
         if(showToast) toast('Latest shared game loaded');
@@ -267,7 +271,7 @@ async function handleRoomStateChange() {
         const incoming=data?.state?.game;
         if(!incoming || Number(data.revision||0)<=roomRevision) return;
         roomRevision=Number(data.revision||0);
-        applyingRemoteRoomState=true; state=incoming;
+        applyingRemoteRoomState=true; state=incoming; const {data:{user}}=await getRoomClient().auth.getUser(); const mine=(activeRoom.players||[]).find(x=>x.user_id===user?.id); if(mine?.team_id){state.team=mine.team_id;state.purse=Number(state.aiPurses?.[mine.team_id]??state.purse??120);} state.isPaused=!!roomControl.is_paused;
         localStorage.setItem(SAVE_KEY,JSON.stringify(state));
         applyingRemoteRoomState=false; renderInit();
         if(state.screen==='auction') toast('Host ne auction start kiya hai');
@@ -406,8 +410,8 @@ function friendsScreen() {
  <label class="field-label">Empty teams</label><div class="form-row"><label class="option"><input type="radio" name="room-ai" value="full" checked> AI fills empty teams</label><label class="option"><input type="radio" name="room-ai" value="none"> Friends only</label></div>
  <p class="small-text">Friends Only: 2–10 real players can start without waiting for all 10 teams.</p><button class="primary" onclick="createOnlineRoom()">Create private room</button></div>
  <div class="panel"><h3>↗ Join Room</h3><label class="field-label">Your display name</label><input id="join-name" class="text-input" maxlength="24" placeholder="Your name" value="${(state.user||'Manager').replace(/"/g,'&quot;')}">
- <label class="field-label">Room code</label><input id="join-code" class="text-input" maxlength="8" placeholder="e.g. A1B2C3D4" style="text-transform:uppercase">
- <label class="field-label">Choose your IPL team</label><select id="join-team" class="text-input">${teamOptions()}</select><button class="primary" onclick="joinOnlineRoom()">Join room</button></div></div>
+ <label class="field-label">Room code</label><input id="join-code" class="text-input" maxlength="8" placeholder="e.g. A1B2C3D4" style="text-transform:uppercase" onblur="refreshJoinTeamChoices()">
+ <label class="field-label">Choose your IPL team</label><select id="join-team" class="text-input">${teamOptions()}</select><p class="small-text" id="join-team-note">Room code enter karne ke baad occupied teams hide hongi.</p><button class="primary" onclick="joinOnlineRoom()">Join room</button></div></div>
  <div class="notice">Setup note: this is an information message, not an error. Online rooms need the Supabase setup.sql to be run once and Anonymous Sign-Ins enabled in Supabase.</div>`;
 }
 function lobbyScreen() {
@@ -477,18 +481,82 @@ async function loadRoom(roomId,code){
  if(re) throw re; if(pe) throw pe;
  const {data:{user}}=await c.auth.getUser(); activeRoom={id:room.id,code:code||room.room_code,settings:room.settings,players:players||[],isHost:room.host_user_id===user.id||!!(players||[]).find(p=>p.user_id===user.id&&p.is_host),status:room.status};
  if(roomChannel) await c.removeChannel(roomChannel);
- roomChannel=c.channel('cm-room-'+roomId).on('postgres_changes',{event:'*',schema:'public',table:'cm_room_players',filter:'room_id=eq.'+roomId},()=>refreshRoom()).on('postgres_changes',{event:'UPDATE',schema:'public',table:'cm_rooms',filter:'id=eq.'+roomId},()=>refreshRoom()).on('postgres_changes',{event:'*',schema:'public',table:'cm_game_states',filter:'room_id=eq.'+roomId},()=>handleRoomStateChange()).on('postgres_changes',{event:'*',schema:'public',table:'cm_match_responses',filter:'room_id=eq.'+roomId},()=>refreshRoomMatchResponses()).on('postgres_changes',{event:'*',schema:'public',table:'cm_match_intents',filter:'room_id=eq.'+roomId},()=>refreshRoomMatchIntents()).subscribe();
- const {data:shared}=await c.from('cm_game_states').select('state,revision').eq('room_id',roomId).maybeSingle(); roomRevision=Number(shared?.revision||0);
+ roomChannel=c.channel('cm-room-'+roomId).on('postgres_changes',{event:'*',schema:'public',table:'cm_room_players',filter:'room_id=eq.'+roomId},()=>refreshRoom()).on('postgres_changes',{event:'UPDATE',schema:'public',table:'cm_rooms',filter:'id=eq.'+roomId},()=>refreshRoom()).on('postgres_changes',{event:'*',schema:'public',table:'cm_game_states',filter:'room_id=eq.'+roomId},()=>handleRoomStateChange()).on('postgres_changes',{event:'*',schema:'public',table:'cm_match_responses',filter:'room_id=eq.'+roomId},()=>refreshRoomMatchResponses()).on('postgres_changes',{event:'*',schema:'public',table:'cm_match_intents',filter:'room_id=eq.'+roomId},()=>refreshRoomMatchIntents()).on('postgres_changes',{event:'*',schema:'public',table:'cm_room_controls',filter:'room_id=eq.'+roomId},()=>refreshRoomControls()).on('postgres_changes',{event:'*',schema:'public',table:'cm_room_resume_requests',filter:'room_id=eq.'+roomId},()=>refreshRoomControls()).on('postgres_changes',{event:'*',schema:'public',table:'cm_room_bid_requests',filter:'room_id=eq.'+roomId},()=>refreshRoomBidRequests()).subscribe();
+ const [{data:shared},{data:control}] = await Promise.all([c.from('cm_game_states').select('state,revision').eq('room_id',roomId).maybeSingle(),c.from('cm_room_controls').select('*').eq('room_id',roomId).maybeSingle()]); roomRevision=Number(shared?.revision||0); roomControl=control||{is_paused:false,revision:0}; await refreshRoomControls(); await refreshRoomBidRequests();
  await refreshRoomMatchResponses(); await refreshRoomMatchIntents();
  if(room.status==='auction' && !activeRoom.isHost && shared?.state?.game){
-  applyingRemoteRoomState=true; state=shared.state.game; localStorage.setItem(SAVE_KEY,JSON.stringify(state)); applyingRemoteRoomState=false;
+  applyingRemoteRoomState=true; state=shared.state.game; const mine=(activeRoom.players||[]).find(x=>x.user_id===user.id); if(mine?.team_id){state.team=mine.team_id;state.purse=Number(state.aiPurses?.[mine.team_id]??state.purse??120);} state.isPaused=!!roomControl.is_paused; localStorage.setItem(SAVE_KEY,JSON.stringify(state)); applyingRemoteRoomState=false;
   renderInit();
  }else if(room.status==='auction' && activeRoom.isHost && state.stage==='auction'){
-  state.screen='auction'; renderInit();
+  state.isPaused=!!roomControl.is_paused; state.screen='auction'; renderInit();
  }else{state.screen='lobby';render();}
 }
 async function refreshRoom(showToast=false){if(!activeRoom)return;try{const id=activeRoom.id,code=activeRoom.code;await loadRoom(id,code);if(showToast)toast('Room details refreshed')}catch(e){console.error(e);if(showToast)toast(e.message||'Room refresh failed')}}
+async function refreshRoomControls(){
+ if(!activeRoom)return;
+ try{
+  const c=getRoomClient();
+  const [{data:control,error:ce},{data:requests,error:re}]=await Promise.all([
+   c.from('cm_room_controls').select('*').eq('room_id',activeRoom.id).maybeSingle(),
+   c.from('cm_room_resume_requests').select('request_id,user_id,display_name,status,created_at').eq('room_id',activeRoom.id).eq('status','pending').order('created_at')
+  ]);
+  if(ce)throw ce;if(re)throw re;
+  roomControl=control||{is_paused:false,revision:0};roomResumeRequests=requests||[];
+  const wasPaused=!!state.isPaused;state.isPaused=!!roomControl.is_paused;
+  if(state.isPaused){clearAuctionTimer();clearTimeout(auctionIdleTimer);}else if(wasPaused&&state.screen==='auction'&&state.stage==='auction'){startBidClock();scheduleAuctionResponse();resetAuctionIdleTimer();}
+  if(['auction','lobby'].includes(state.screen))render();
+ }catch(e){console.error('Room controls refresh failed',e);}
+}
+async function refreshRoomBidRequests(){
+ if(!activeRoom||!activeRoom.isHost)return;
+ try{const {data,error}=await getRoomClient().rpc('cm_list_room_bid_requests',{p_room_id:activeRoom.id});if(error)throw error;roomBidRequests=data||[];if(state.screen==='auction')render();}
+ catch(e){console.error('Room bid queue refresh failed',e);}
+}
+async function hostSetRoomPause(paused){
+ if(!activeRoom?.isHost){toast('Sirf host auction pause/resume kar sakta hai');return;}
+ try{const {error}=await getRoomClient().rpc('cm_set_room_pause',{p_room_id:activeRoom.id,p_is_paused:!!paused});if(error)throw error;await refreshRoomControls();await publishRoomState(false);toast(paused?'Host ne sabke liye auction pause kiya':'Host ne sabke liye auction resume kiya');}
+ catch(e){toast(e.message||'Shared pause update nahi hua');}
+}
+async function requestRoomResume(){
+ if(!activeRoom||activeRoom.isHost){await hostSetRoomPause(false);return;}
+ if(!roomControl.is_paused){toast('Auction already live hai');return;}
+ try{const {error}=await getRoomClient().rpc('cm_request_room_resume',{p_room_id:activeRoom.id});if(error)throw error;toast('Resume request host ko bhej di gayi');}
+ catch(e){toast(e.message||'Resume request nahi bhej paye');}
+}
+async function hostResolveResumeRequest(id,accept){
+ if(!activeRoom?.isHost)return;
+ try{const {error}=await getRoomClient().rpc('cm_resolve_room_resume_request',{p_room_id:activeRoom.id,p_request_id:id,p_accept:!!accept});if(error)throw error;await refreshRoomControls();if(accept){await publishRoomState(false);toast('Resume request accept. Sabka auction resume ho gaya.');}else toast('Resume request reject kar di.');}
+ catch(e){toast(e.message||'Request process nahi hui');}
+}
+async function hostResolveBidRequest(req,accept){
+ if(!activeRoom?.isHost||!req)return;
+ const p=currentPlayer();
+ const member=(activeRoom.players||[]).find(x=>x.user_id===req.user_id);
+ let reason='';
+ if(accept){
+  const expected=p?nextBidAmount(state.bid||p.base):0;
+  const squad=state.squads?.[member?.team_id]||[];
+  const purse=Number(state.aiPurses?.[member?.team_id]??(state.humanPurses?.[member?.team_id]??120));
+  if(!member)reason='Friend room member nahi mila';
+  else if(!p||String(req.player_name)!==String(p.name))reason='Current player change ho chuka hai';
+  else if(state.isPaused||roomControl.is_paused)reason='Auction paused hai';
+  else if(Math.abs(Number(req.amount)-expected)>.001)reason='Bid amount outdated hai';
+  else if(squad.length>=25||p.nation==='Overseas'&&squad.filter(x=>x.nation==='Overseas').length>=8)reason='Squad limit reached';
+  else if(Number(req.amount)>purse)reason='Team purse insufficient';
+ }
+ try{
+  const {error}=await getRoomClient().rpc('cm_host_finish_bid_request',{p_room_id:activeRoom.id,p_request_id:req.request_id,p_accepted:!!accept&&!reason,p_reason:reason||(!accept?'Host rejected':'')});if(error)throw error;
+  if(accept&&!reason&&member&&p){state.bid=Number(req.amount);state.highBidder=member.team_id;state.roundAI=0;state.log.push({team:teamName(member.team_id),amount:Number(req.amount)});saveGame();render();resetBidClock();scheduleAuctionResponse();await publishRoomState(false);toast(`${member.display_name} ki bid accept hui`);}
+  else toast(reason||'Bid request reject kar di');
+  await refreshRoomBidRequests();
+ }catch(e){toast(e.message||'Bid request process nahi hui');}
+}
 async function createOnlineRoom(){try{const c=await ensureRoomAuth();const name=$('#room-name').value.trim();const team=$('#room-team').value;const ai=document.querySelector('input[name="room-ai"]:checked').value; if(!name)throw new Error('Enter your display name.');const {data,error}=await c.rpc('cm_create_room',{p_display_name:name,p_team_id:team,p_settings:{roomType:'friends',aiMode:ai,format:'full'}});if(error)throw error;state.user=name;await loadRoom(data[0].room_id,data[0].room_code);toast('Room created. Share the code with friends.')}catch(e){toast(e.message||'Could not create room');console.error(e)}}
+async function refreshJoinTeamChoices(){
+ const code=$('#join-code')?.value.trim().toUpperCase();const sel=$('#join-team');if(!code||!sel)return;
+ try{const c=await ensureRoomAuth();const {data,error}=await c.rpc('cm_room_available_teams',{p_room_code:code});if(error)throw error;const previous=sel.value;const available=(data||[]).map(x=>x.team_id);sel.innerHTML=teamOptions(TEAMS.filter(t=>!available.includes(t.id)).map(t=>t.id));if([...sel.options].some(o=>o.value===previous))sel.value=previous;const note=$('#join-team-note');if(note)note.textContent='Occupied franchises hide kar di gayi hain. Har friend ko alag team leni hogi.';}
+ catch(e){const note=$('#join-team-note');if(note)note.textContent=e.message||'Available teams load nahi ho paayi.';}
+}
 async function joinOnlineRoom(){try{const c=await ensureRoomAuth();const name=$('#join-name').value.trim();const code=$('#join-code').value.trim().toUpperCase();const team=$('#join-team').value;if(!name||!code)throw new Error('Enter your name and room code.');const {data,error}=await c.rpc('cm_join_room',{p_room_code:code,p_display_name:name,p_team_id:team});if(error)throw error;state.user=name;await loadRoom(data[0].room_id,data[0].room_code);toast('Joined room successfully.')}catch(e){toast(e.message||'Could not join room');console.error(e)}}
 async function changeRoomAi(mode){try{const c=getRoomClient();const settings={...activeRoom.settings,aiMode:mode};const {error}=await c.rpc('cm_update_room_settings',{p_room_id:activeRoom.id,p_settings:settings});if(error)throw error;activeRoom.settings=settings;render()}catch(e){toast(e.message)}}
 async function startOnlineRoom(){
@@ -877,7 +945,9 @@ function auction() {
     let last = state.log[state.log.length - 1];
     return `<div class="auction-v51"><div class="section-head auction-heading"><div><div class="eyebrow">IPL 2025 MEGA AUCTION · LIVE EVENT</div><h2>Auction Arena</h2><p class="auction-subline">Set ${p.auctionSet || '—'} · ${p.setCode || ''} · ${state.sold.length} sold · ${state.unsold.length} unsold</p><div class="auction-progress"><span style="width:${Math.min(100,((state.current+1)/Math.max(1,state.players.length))*100)}%"></span></div></div><div class="auction-lot-chip"><strong>${state.current + 1} / ${state.players.length}</strong><span>PLAYER ON THE BLOCK</span></div><button class="ghost" onclick="showScreen('home')">Exit to menu</button></div>
  <div class="auction-metrics"><div class="auction-metric"><span>Your purse</span><strong>${money(state.purse)}</strong></div><div class="auction-metric"><span>Squad size</span><strong>${mine.length}/25</strong></div><div class="auction-metric"><span>Overseas</span><strong>${overseas}/8</strong></div><div class="auction-metric"><span>Squad slots</span><strong>${slots}</strong></div><div class="auction-metric"><span>RTM cards</span><strong>${state.rtmRemaining || 0}</strong></div></div>
- <div class="auction-toolbar"><div class="toolbar-status"><span class="status-dot ${state.isPaused ? 'paused' : ''}"></span><strong>${state.isPaused ? 'AUCTION PAUSED' : 'AUCTION LIVE'}</strong><span class="small-text">· ${state.speed || 1}x speed</span></div><div class="form-row"><button class="secondary small" onclick="togglePause()">${state.isPaused ? '▶ Resume' : 'Ⅱ Pause'}</button><button class="ghost small" onclick="setAuctionSpeed()">Speed: ${state.speed || 1}x</button><button class="ghost small" onclick="showScreen('squad')">My Squad</button><button class="secondary small" onclick="openAuctionPanel('franchises')">🏟 Franchise Desk</button><button class="secondary small" onclick="openAuctionPanel('sets')">📋 Auction Sets</button><button class="ai-takeover small" onclick="aiTakeoverAuction()" ${state.aiAuctionCompleted && state.current >= (state.players||[]).length ? 'disabled' : ''}>🤖 AI take over remaining auction</button></div></div>
+ <div class="auction-toolbar"><div class="toolbar-status"><span class="status-dot ${state.isPaused ? 'paused' : ''}"></span><strong>${state.isPaused ? 'AUCTION PAUSED' : 'AUCTION LIVE'}</strong><span class="small-text">· ${state.speed || 1}x speed</span></div><div class="form-row"><button class="secondary small" onclick="togglePause()">${activeRoom?(activeRoom.isHost?(state.isPaused?'▶ Resume All':'Ⅱ Pause All'):(state.isPaused?'↗ Request Resume':'Host Controls Pause')):(state.isPaused?'▶ Resume':'Ⅱ Pause')}</button><button class="ghost small" onclick="setAuctionSpeed()">Speed: ${state.speed || 1}x</button><button class="ghost small" onclick="showScreen('squad')">My Squad</button><button class="secondary small" onclick="openAuctionPanel('franchises')">🏟 Franchise Desk</button><button class="secondary small" onclick="openAuctionPanel('sets')">📋 Auction Sets</button><button class="ai-takeover small" onclick="aiTakeoverAuction()" ${state.aiAuctionCompleted && state.current >= (state.players||[]).length ? 'disabled' : ''}>🤖 AI take over remaining auction</button></div></div>
+ ${activeRoom&&activeRoom.isHost&&roomResumeRequests.length?`<div class="panel room-admin-queue"><h3>Resume requests (${roomResumeRequests.length})</h3>${roomResumeRequests.map(r=>`<div class="log-row"><span>${esc(r.display_name||'Friend')} wants to resume</span><span><button class="primary small" onclick="hostResolveResumeRequest('${r.request_id}',true)">Accept</button> <button class="ghost small" onclick="hostResolveResumeRequest('${r.request_id}',false)">Decline</button></span></div>`).join('')}</div>`:''}
+ ${activeRoom&&activeRoom.isHost&&roomBidRequests.length?`<div class="panel room-admin-queue"><h3>Friend bid requests (${roomBidRequests.length})</h3>${roomBidRequests.map(r=>`<div class="log-row"><span><b>${esc(r.display_name||'Friend')}</b> · ${esc(r.player_name)} · ${money(r.amount)}</span><span><button class="primary small" onclick="hostResolveBidRequest(roomBidRequests.find(x=>x.request_id==='${r.request_id}'),true)">Accept bid</button> <button class="ghost small" onclick="hostResolveBidRequest(roomBidRequests.find(x=>x.request_id==='${r.request_id}'),false)">Reject</button></span></div>`).join('')}</div>`:''}
  <div class="auction-layout"><div class="player-stage"><div class="eyebrow">CURRENT PLAYER · ${p.nation.toUpperCase()}</div><div class="player-avatar">${initials(p.name)}</div><div class="player-role">${p.role} · ${p.nation}</div><h2>${p.name}</h2><div class="price" id="live-bid-amount">${money(state.bid || p.base)}</div><div class="small-text">Base price ${money(p.base)} · Overall ${p.overall}/100</div><div class="form-row" style="justify-content:center;margin-top:12px">${p.skills.map(x => `<span class="pill">${x}</span>`).join('')}</div>
  <div class="small-text" style="margin:10px 0">Official list no. ${p.srNo || '—'} · Reserve price ₹${p.reservePriceLakh || Math.round(p.base*100)} lakh · ${p.capped ? 'Capped' : 'Uncapped/Associate'}</div><div class="bid-actions"><button class="secondary" onclick="passPlayer()" ${state.isPaused ? 'disabled' : ''}>Pass</button><button class="primary" onclick="userBid()" ${!canBid || state.isPaused || state.highBidder === state.team ? 'disabled' : ''}>＋ BID ${money(nextBidAmount(state.bid || p.base))}</button></div><div class="small-text" style="margin-top:15px">AI franchises bid automatically according to squad needs, player value and remaining purse.</div></div>
  <div class="side-panel"><div class="panel" style="margin:0"><div class="section-head"><h3>Live bidding</h3><span class="pill ${state.highBidder === state.team ? 'green' : ''}">${state.highBidder ? teamName(state.highBidder) : 'No bidder yet'}</span></div><div class="price">${money(state.bid || p.base)}</div><div class="small-text">${state.highBidder ? 'Highest bidder: ' + teamName(state.highBidder) : 'Opening / base price'}</div><div class="bid-clock"><strong id="bid-countdown">${state.isPaused ? 'PAUSED' : (state.timeLeft ?? 5) + 's'}</strong><span>${state.isPaused ? 'TIMER STOPPED' : 'TIME LEFT'}</span></div><div class="small-text" id="last-bid-line">${last ? 'Last bid: ' + last.team + ' · ' + money(last.amount) : 'No bid placed yet'}</div><div class="actions">${isFriendsAuction()?'':`<button class="primary" style="width:100%" onclick="hammerDown()" ${state.isPaused ? 'disabled' : ''}>🔨 Hammer Down</button>`}${originalTeamFor(p.name) === state.team && state.highBidder && state.highBidder !== state.team && (state.rtmRemaining || 0) > 0 ? `<button class="secondary" style="width:100%;margin-top:8px" onclick="useRTM()" ${state.isPaused || state.purse < state.bid ? 'disabled' : ''}>Use RTM · Match ${money(state.bid)}</button><div class="small-text">You released this player before the auction. RTM cards left: ${state.rtmRemaining}</div>` : ''}</div></div>
@@ -980,7 +1050,7 @@ function resetBidClock() {
     startBidClock();
     saveGame()
 }
-function userBid() {
+async function userBid() {
     let p = currentPlayer();
     if (!p || state.isPaused || state.highBidder === state.team)
         return;
@@ -991,7 +1061,12 @@ function userBid() {
         return
     }
     let next = nextBidAmount(state.bid || p.base);
-    if (next > state.purse) {
+    if(activeRoom && !activeRoom.isHost){
+        if(roomBidPending){toast('Aapki bid request host ke paas pending hai');return;}
+        try{roomBidPending=true;const {error}=await getRoomClient().rpc('cm_submit_room_bid_request',{p_room_id:activeRoom.id,p_amount:next,p_player_name:p.name});if(error)throw error;toast('Bid request host ko bhej di gayi');}catch(e){toast(e.message||'Bid request nahi bhej paye');}finally{roomBidPending=false;}return;
+    }
+    let ownPurse=Number(state.purse||0);
+    if (next > ownPurse) {
         toast('Not enough purse');
         return
     }
@@ -1041,8 +1116,29 @@ function aiMinimumReserve(tid, p) {
     const n = aiTeamNeeds(tid, p);
     const gap = Math.max(0, 18 - n.squad.length);
     const purse = aiAvailablePurse(tid);
-    // Reserve a flexible amount for the remaining minimum squad slots.
-    return Math.min(purse * 0.82, gap * 6.2);
+    // Reserve a realistic low-to-mid auction average per remaining squad slot.
+    // The previous ₹6.2 Cr/slot reserve blocked AI from competing for marquee players.
+    return Math.min(purse * 0.58, gap * 2.65);
+}
+function aiMarketValue(p){
+    const n=String(p?.name||'').toLowerCase();
+    const known={
+      'rishabh pant':28,'shreyas iyer':27,'venkatesh iyer':24,'arshdeep singh':20,
+      'yuzvendra chahal':19,'jos buttler':17,'kl rahul':16,'mitchell starc':15,
+      'kagiso rabada':14,'mohammed siraj':13,'mohammad siraj':13,'mohammad shami':12,
+      'trent boult':12,'jofra archer':12,'rashid khan':18,'sunil narine':14,
+      'andre russell':16,'liam livingstone':13,'david miller':11,'ravi ashwin':10,
+      'ravichandran ashwin':10,'phil salt':12,'rachin ravindra':11,'nitish rana':10,
+      'isha kishan':16,'ishan kishan':16,'t natrajan':10,'harshal patel':12
+    };
+    if(known[n])return known[n];
+    const rating=Number(p?.overall||60),base=Number(p?.base||.2);
+    if(rating>=85)return Math.max(12,base+12);
+    if(rating>=82)return Math.max(9,base+9);
+    if(rating>=78)return Math.max(6,base+6);
+    if(rating>=75)return Math.max(3.5,base+3.5);
+    if(rating>=70)return Math.max(1.5,base+1.5);
+    return Math.max(base,base+(rating-60)*.12);
 }
 function aiPlayerTier(p) {
     const r = Number(p?.overall || 60);
@@ -1098,17 +1194,12 @@ function aiMaxWillingness(tid, p) {
     const plan = aiSquadPlan(tid, p);
     const base = Number(p.base || .2);
     if (plan.squad.length >= 25 || plan.overseasSlots === 0 || plan.purse < base) return 0;
-    const rating = Number(p.overall || 60);
-    // More assertive valuation: elite players attract serious bids, but each team
-    // still protects enough purse to complete its minimum squad and role balance.
-    const tierPremium = rating >= 90 ? 25 : rating >= 88 ? 22 : rating >= 85 ? 19 : rating >= 82 ? 15 : rating >= 78 ? 10 : rating >= 74 ? 6 : rating >= 70 ? 3.5 : 1;
-    const rolePremium = Math.min(11, plan.roleGap * 1.35 + plan.wkUrgency * 4);
-    const squadPremium = plan.squadGap > 0 ? Math.min(7, plan.squadGap * .42) : 0;
-    const strategicPremium = aiAuctionFitScore(tid,p,plan)*.16;
-    const spendable = Math.max(base, plan.purse - plan.reserve);
-    let cap = Math.min(spendable, base + tierPremium + rolePremium + squadPremium + plan.scarcity*.16 + strategicPremium);
-    if (plan.squadGap <= 0 && plan.roleGap <= 0) cap = Math.min(cap, base + tierPremium*.78 + strategicPremium);
-    return Math.max(0, Math.round(cap*100)/100);
+    const market=aiMarketValue(p);
+    const fit=aiAuctionFitScore(tid,p,plan);
+    const needFactor=plan.roleGap>0||plan.squadGap>0?1:0.68;
+    const strategicCeiling=market*(0.72+Math.min(.28,fit/100))*needFactor;
+    const spendable=Math.max(base,plan.purse-plan.reserve);
+    return Math.max(0,Math.round(Math.min(spendable,market,strategicCeiling)*100)/100);
 }
 function aiBid() {
     const p=currentPlayer();
@@ -1132,8 +1223,9 @@ function aiBid() {
     let draw=Math.random()*total,chosen=weighted[0];
     for(const option of weighted){draw-=option.weight;if(draw<=0){chosen=option;break;}}
     const tier=aiPlayerTier(p);
-    const needBoost=Math.min(.16,chosen.plan.roleGap*.025+chosen.plan.squadGap*.008);
-    const chance=Math.min(.94,(tier==='Elite'?.88:tier==='Star'?.78:tier==='Quality'?.66:.30)+needBoost);
+    const marquee=aiMarketValue(p)>=14;
+    const needBoost=Math.min(.20,chosen.plan.roleGap*.03+chosen.plan.squadGap*.009);
+    const chance=Math.min(.88,(marquee?.78:tier==='Elite'?.72:tier==='Star'?.64:tier==='Quality'?.50:.22)+needBoost);
     // AI franchises bid selectively; interested teams can enter later rather than all reacting every time.
     // Under intense bidding, AI may stop only when its own calculated value ceiling is reached.
     if(Math.random()>chance)return false;
@@ -1236,22 +1328,16 @@ function passPlayer() {
     closeBid(true);
     toast(outcome);
 }
-function togglePause() {
+async function togglePause() {
+    if(activeRoom){
+      if(activeRoom.isHost){await hostSetRoomPause(!roomControl.is_paused);return;}
+      if(roomControl.is_paused){await requestRoomResume();return;}
+      toast('Pause sirf host kar sakta hai. Resume request bhej sakte ho jab auction paused ho.');return;
+    }
     if (!state.isPaused) {
-        state.isPaused = true;
-        clearAuctionTimer();
-        clearTimeout(auctionIdleTimer);
-        saveGame();
-        render();
-        toast('Auction paused. Timer and AI are stopped.')
+        state.isPaused = true; clearAuctionTimer(); clearTimeout(auctionIdleTimer); saveGame(); render(); toast('Auction paused. Timer and AI are stopped.');
     } else {
-        state.isPaused = false;
-        saveGame();
-        render();
-        startBidClock();
-        scheduleAuctionResponse();
-        resetAuctionIdleTimer();
-        toast('Auction resumed.')
+        state.isPaused = false; saveGame(); render(); startBidClock(); scheduleAuctionResponse(); resetAuctionIdleTimer(); toast('Auction resumed.');
     }
 }
 function setAuctionSpeed() {
